@@ -322,11 +322,30 @@ object ProtocolDecoder {
         height = reader.readFloat(),
     )
 
-    private fun readGutterIconRenderItems(reader: BinaryReader): List<GutterIconRenderItem> {
+    private fun readGutterIconRenderItems(
+        reader: BinaryReader,
+        visibleViewportHeight: Float?,
+    ): List<GutterIconRenderItem> {
         val count = readCount(reader, minBytesPerItem = 24, label = "gutter icon render items")
-        return buildList(count) {
+        return buildList(if (visibleViewportHeight == null) count else minOf(count, 32)) {
             repeat(count) {
-                add(readGutterIconRenderItem(reader))
+                val logicalLine = reader.readInt()
+                val iconId = reader.readInt()
+                val x = reader.readFloat()
+                val y = reader.readFloat()
+                val width = reader.readFloat()
+                val height = reader.readFloat()
+                if (isVisibleVertically(y, height, visibleViewportHeight)) {
+                    add(
+                        GutterIconRenderItem(
+                            logicalLine = logicalLine,
+                            iconId = iconId,
+                            origin = PointF(x, y),
+                            width = width,
+                            height = height,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -339,11 +358,30 @@ object ProtocolDecoder {
         height = reader.readFloat(),
     )
 
-    private fun readFoldMarkerRenderItems(reader: BinaryReader): List<FoldMarkerRenderItem> {
+    private fun readFoldMarkerRenderItems(
+        reader: BinaryReader,
+        visibleViewportHeight: Float?,
+    ): List<FoldMarkerRenderItem> {
         val count = readCount(reader, minBytesPerItem = 24, label = "fold marker render items")
-        return buildList(count) {
+        return buildList(if (visibleViewportHeight == null) count else minOf(count, 32)) {
             repeat(count) {
-                add(readFoldMarkerRenderItem(reader))
+                val logicalLine = reader.readInt()
+                val foldState = reader.readInt().toFoldState()
+                val x = reader.readFloat()
+                val y = reader.readFloat()
+                val width = reader.readFloat()
+                val height = reader.readFloat()
+                if (isVisibleVertically(y, height, visibleViewportHeight)) {
+                    add(
+                        FoldMarkerRenderItem(
+                            logicalLine = logicalLine,
+                            foldState = foldState,
+                            origin = PointF(x, y),
+                            width = width,
+                            height = height,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -362,11 +400,20 @@ object ProtocolDecoder {
         height = reader.readFloat(),
     )
 
-    private fun readSelectionRects(reader: BinaryReader): List<SelectionRect> {
+    private fun readSelectionRects(
+        reader: BinaryReader,
+        visibleViewportHeight: Float?,
+    ): List<SelectionRect> {
         val count = readCount(reader, minBytesPerItem = 16, label = "selection rects")
-        return buildList(count) {
+        return buildList(if (visibleViewportHeight == null) count else minOf(count, 64)) {
             repeat(count) {
-                add(readSelectionRect(reader))
+                val x = reader.readFloat()
+                val y = reader.readFloat()
+                val width = reader.readFloat()
+                val height = reader.readFloat()
+                if (isVisibleVertically(y, height, visibleViewportHeight)) {
+                    add(SelectionRect(PointF(x, y), width, height))
+                }
             }
         }
     }
@@ -393,11 +440,33 @@ object ProtocolDecoder {
         arrowEnd = reader.readBooleanAsInt(),
     )
 
-    private fun readGuideSegments(reader: BinaryReader): List<GuideSegment> {
+    private fun readGuideSegments(
+        reader: BinaryReader,
+        visibleViewportHeight: Float?,
+    ): List<GuideSegment> {
         val count = readCount(reader, minBytesPerItem = 28, label = "guide segments")
-        return buildList(count) {
+        return buildList(if (visibleViewportHeight == null) count else minOf(count, 64)) {
             repeat(count) {
-                add(readGuideSegment(reader))
+                val direction = reader.readInt().toGuideDirection()
+                val type = reader.readInt().toGuideType()
+                val style = reader.readInt().toGuideStyle()
+                val startX = reader.readFloat()
+                val startY = reader.readFloat()
+                val endX = reader.readFloat()
+                val endY = reader.readFloat()
+                val arrowEnd = reader.readBooleanAsInt()
+                if (isVisibleSegment(startY, endY, visibleViewportHeight)) {
+                    add(
+                        GuideSegment(
+                            direction = direction,
+                            type = type,
+                            style = style,
+                            start = PointF(startX, startY),
+                            end = PointF(endX, endY),
+                            arrowEnd = arrowEnd,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -416,12 +485,21 @@ object ProtocolDecoder {
     private fun readDiagnosticDecorations(
         reader: BinaryReader,
         layout: RenderModelLayout,
+        visibleViewportHeight: Float?,
     ): List<DiagnosticDecoration> {
         val minBytesPerItem = if (layout == RenderModelLayout.Current) 16 else 20
         val count = readCount(reader, minBytesPerItem = minBytesPerItem, label = "diagnostic decorations")
-        return buildList(count) {
+        return buildList(if (visibleViewportHeight == null) count else minOf(count, 64)) {
             repeat(count) {
-                add(readDiagnosticDecoration(reader, layout))
+                val x = reader.readFloat()
+                val y = reader.readFloat()
+                val width = reader.readFloat()
+                val height = reader.readFloat()
+                val severity = reader.readInt()
+                val color = if (layout == RenderModelLayout.Legacy) reader.readInt() else 0
+                if (isVisibleVertically(y, height, visibleViewportHeight)) {
+                    add(DiagnosticDecoration(PointF(x, y), width, height, severity, color))
+                }
             }
         }
     }
@@ -433,11 +511,21 @@ object ProtocolDecoder {
         isActive = reader.readBooleanAsInt(),
     )
 
-    private fun readLinkedEditingRects(reader: BinaryReader): List<LinkedEditingRect> {
+    private fun readLinkedEditingRects(
+        reader: BinaryReader,
+        visibleViewportHeight: Float?,
+    ): List<LinkedEditingRect> {
         val count = readCount(reader, minBytesPerItem = 20, label = "linked editing rects")
-        return buildList(count) {
+        return buildList(if (visibleViewportHeight == null) count else minOf(count, 32)) {
             repeat(count) {
-                add(readLinkedEditingRect(reader))
+                val x = reader.readFloat()
+                val y = reader.readFloat()
+                val width = reader.readFloat()
+                val height = reader.readFloat()
+                val isActive = reader.readBooleanAsInt()
+                if (isVisibleVertically(y, height, visibleViewportHeight)) {
+                    add(LinkedEditingRect(PointF(x, y), width, height, isActive))
+                }
             }
         }
     }
@@ -448,11 +536,20 @@ object ProtocolDecoder {
         height = reader.readFloat(),
     )
 
-    private fun readBracketHighlightRects(reader: BinaryReader): List<BracketHighlightRect> {
+    private fun readBracketHighlightRects(
+        reader: BinaryReader,
+        visibleViewportHeight: Float?,
+    ): List<BracketHighlightRect> {
         val count = readCount(reader, minBytesPerItem = 16, label = "bracket highlight rects")
-        return buildList(count) {
+        return buildList(if (visibleViewportHeight == null) count else minOf(count, 32)) {
             repeat(count) {
-                add(readBracketHighlightRect(reader))
+                val x = reader.readFloat()
+                val y = reader.readFloat()
+                val width = reader.readFloat()
+                val height = reader.readFloat()
+                if (isVisibleVertically(y, height, visibleViewportHeight)) {
+                    add(BracketHighlightRect(PointF(x, y), width, height))
+                }
             }
         }
     }
@@ -482,6 +579,20 @@ object ProtocolDecoder {
         thumb = readScrollbarRect(reader),
     )
 
+    private fun isVisibleVertically(
+        top: Float,
+        height: Float,
+        visibleViewportHeight: Float?,
+    ): Boolean = visibleViewportHeight == null ||
+        (top + height >= -256f && top <= visibleViewportHeight + 256f)
+
+    private fun isVisibleSegment(
+        startY: Float,
+        endY: Float,
+        visibleViewportHeight: Float?,
+    ): Boolean = visibleViewportHeight == null ||
+        (maxOf(startY, endY) >= -256f && minOf(startY, endY) <= visibleViewportHeight + 256f)
+
     private fun decodeRenderModel(
         data: ByteArray,
         layout: RenderModelLayout,
@@ -498,18 +609,18 @@ object ProtocolDecoder {
         val currentLine = readPoint(reader)
         val currentLineRenderMode = reader.readInt().toCurrentLineRenderMode()
         val lines = readVisualLines(reader, layout, context, visibleViewportHeight)
-        val gutterIcons = readGutterIconRenderItems(reader)
-        val foldMarkers = readFoldMarkerRenderItems(reader)
+        val gutterIcons = readGutterIconRenderItems(reader, visibleViewportHeight)
+        val foldMarkers = readFoldMarkerRenderItems(reader, visibleViewportHeight)
         val cursor = readCursor(reader)
-        val selectionRects = readSelectionRects(reader)
+        val selectionRects = readSelectionRects(reader, visibleViewportHeight)
         val selectionStartHandle = readSelectionHandle(reader)
         val selectionEndHandle = readSelectionHandle(reader)
         val compositionDecoration = readCompositionDecoration(reader)
-        val guideSegments = readGuideSegments(reader)
-        val diagnosticDecorations = readDiagnosticDecorations(reader, layout)
+        val guideSegments = readGuideSegments(reader, visibleViewportHeight)
+        val diagnosticDecorations = readDiagnosticDecorations(reader, layout, visibleViewportHeight)
         val maxGutterIcons = reader.readInt()
-        val linkedEditingRects = readLinkedEditingRects(reader)
-        val bracketHighlightRects = readBracketHighlightRects(reader)
+        val linkedEditingRects = readLinkedEditingRects(reader, visibleViewportHeight)
+        val bracketHighlightRects = readBracketHighlightRects(reader, visibleViewportHeight)
 
         val scrollbarTail = readScrollbarTail(reader, layout)
         val normalizedScrollbars = normalizeScrollbars(
