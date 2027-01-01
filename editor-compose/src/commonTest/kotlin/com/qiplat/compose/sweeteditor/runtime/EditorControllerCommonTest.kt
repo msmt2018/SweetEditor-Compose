@@ -525,69 +525,6 @@ class EditorControllerCommonTest {
     }
 
     @Test
-    fun completionProvidersPopulateAndApplySelectedItem() {
-        val editorBridge = FakeNativeEditorBridge().apply {
-            fakeCursorPosition = TextPosition(0, 3)
-            wordRange = TextRange(
-                start = TextPosition(0, 0),
-                end = TextPosition(0, 3),
-            )
-            replaceTextPayload = buildTextEditResultPayload()
-        }
-        val controller = SweetEditorController(
-            textMeasurer = FakeEditorTextMeasurer(),
-            state = SweetEditorState(
-                bridgeFactory = FakeNativeBridgeFactory(editorBridge),
-            ),
-        )
-        controller.loadDocument(
-            EditorDocument(
-                FakeNativeDocumentBridge(
-                    handle = 1L,
-                    lines = listOf("pri"),
-                ),
-            ),
-        )
-        controller.addCompletionProvider(
-            object : CompletionProvider {
-                override suspend fun provideCompletions(
-                    context: com.qiplat.compose.sweeteditor.CompletionContext,
-                    receiver: com.qiplat.compose.sweeteditor.CompletionReceiver,
-                ) {
-                    assertEquals(CompletionTriggerKind.Invoked, context.triggerKind)
-                    receiver.accept(
-                        CompletionResult(
-                            items = listOf(
-                                CompletionItem(
-                                    label = "println",
-                                    insertText = "println",
-                                ),
-                            ),
-                        ),
-                    )
-                }
-            },
-        )
-
-        controller.triggerCompletion()
-        GlobalScope.launch {
-            withTimeout(1_000) {
-                while (controller.getCompletionResult() == null) {
-                    delay(10)
-                }
-            }
-        }
-
-        assertEquals(1, controller.getCompletionResult()?.items?.size)
-        assertEquals(0, controller.getSelectedCompletionIndex())
-
-        controller.applySelectedCompletionItem()
-
-        assertEquals("println", editorBridge.lastReplacedText)
-        assertEquals(null, controller.getCompletionResult())
-    }
-
-    @Test
     fun newLineActionProviderOverridesEnterInsertion() {
         val editorBridge = FakeNativeEditorBridge().apply {
             insertTextPayload = buildTextEditResultPayload()
@@ -791,7 +728,7 @@ class EditorControllerCommonTest {
     }
 }
 
-private class FakeNativeBridgeFactory(
+internal class FakeNativeBridgeFactory(
     private val editorBridge: FakeNativeEditorBridge,
 ) : NativeBridgeFactory {
     override fun createDocumentFromUtf16(text: String): NativeDocumentBridge =
@@ -806,7 +743,7 @@ private class FakeNativeBridgeFactory(
     ): NativeEditorBridge = editorBridge
 }
 
-private class FakeNativeDocumentBridge(
+internal class FakeNativeDocumentBridge(
     override val handle: Long,
     private val lines: List<String> = emptyList(),
 ) : NativeDocumentBridge {
@@ -817,7 +754,7 @@ private class FakeNativeDocumentBridge(
     override fun release() = Unit
 }
 
-private class FakeNativeEditorBridge : NativeEditorBridge {
+internal class FakeNativeEditorBridge : NativeEditorBridge {
     override val handle: Long = 10L
     var documentHandle: Long = 0L
     var insertTextPayload: ByteArray? = null
@@ -1076,7 +1013,7 @@ private class FakeNativeEditorBridge : NativeEditorBridge {
     override fun setMaxGutterIcons(count: Int) = Unit
 }
 
-private class FakeEditorTextMeasurer : EditorTextMeasurer {
+internal class FakeEditorTextMeasurer : EditorTextMeasurer {
     var lastScale: Float = 1f
 
     override fun setScale(scale: Float) {
@@ -1105,7 +1042,7 @@ private fun buildScaleGestureResultPayload(scale: Float): ByteArray {
     return writer.toByteArray()
 }
 
-private fun buildTextEditResultPayload(): ByteArray {
+internal fun buildTextEditResultPayload(): ByteArray {
     val writer = BinaryWriter()
     writer.writeBooleanAsInt(true)
     writer.writeInt(1)
