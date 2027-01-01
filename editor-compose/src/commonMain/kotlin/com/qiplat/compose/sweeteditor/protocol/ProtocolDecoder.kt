@@ -309,6 +309,8 @@ object ProtocolDecoder {
             repeat(count) {
                 readVisualLine(reader, layout, context, visibleViewportHeight)?.let(::add)
             }
+        }.sortedBy { line ->
+            line.runs.firstOrNull()?.y ?: line.lineNumberPosition.y
         }
     }
 
