@@ -54,6 +54,9 @@ jobs:
       - name: Run editor Android unit tests
         run: ./gradlew --no-daemon --stacktrace :editor-compose:testDebugUnitTest
 
+      - name: Run editor JVM tests
+        run: ./gradlew --no-daemon --stacktrace :editor-compose:jvmTest
+
       - name: Build debug APK
         run: ./gradlew --no-daemon --stacktrace :example:assembleDebug
 
