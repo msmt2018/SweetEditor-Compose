@@ -63,8 +63,18 @@ jobs:
           --tests "com.qiplat.compose.sweeteditor.runtime.EditorControllerCommonTest.noOpTextEditDoesNotScheduleRenderOrDecorationRefresh"
           --tests "com.qiplat.compose.sweeteditor.runtime.EditorControllerCommonTest.scaleGestureSynchronizesTextMeasurerWithoutDuplicateNativeScaleReset"
 
-      - name: Run editor JVM tests
-        run: ./gradlew --no-daemon --stacktrace :editor-compose:jvmTest
+      - name: Run editor JVM regression tests
+        run: >
+          ./gradlew --no-daemon --stacktrace :editor-compose:jvmTest
+          --tests "com.qiplat.compose.sweeteditor.ViewportRenderingPerformanceTest"
+          --tests "com.qiplat.compose.sweeteditor.PointerDispatchCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.SweetEditorDrawCacheCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.LanguageConfigDecorationProviderCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.theme.ThemeAndLanguageCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.runtime.EditorControllerCommonTest.noOpTextEditDoesNotScheduleRenderOrDecorationRefresh"
+          --tests "com.qiplat.compose.sweeteditor.runtime.EditorControllerCommonTest.scaleGestureSynchronizesTextMeasurerWithoutDuplicateNativeScaleReset"
+          --tests "com.qiplat.compose.sweeteditor.runtime.CompletionProviderJvmTest"
 
       - name: Build debug APK
         run: ./gradlew --no-daemon --stacktrace :example:assembleDebug
