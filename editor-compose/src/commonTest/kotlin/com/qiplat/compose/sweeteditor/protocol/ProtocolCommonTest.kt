@@ -159,6 +159,19 @@ class ProtocolCommonTest {
         assertTrue(model.gutterSticky)
         assertFalse(model.gutterVisible)
         assertEquals(PointerCursorType.Hand, model.pointerCursorType)
+
+        val offscreenPayload = writer.toByteArray().copyOf()
+        val offscreenBaselineBits = 500f.toBits()
+        offscreenPayload[52] = offscreenBaselineBits.toByte()
+        offscreenPayload[53] = (offscreenBaselineBits ushr 8).toByte()
+        offscreenPayload[54] = (offscreenBaselineBits ushr 16).toByte()
+        offscreenPayload[55] = (offscreenBaselineBits ushr 24).toByte()
+        val viewportModel = ProtocolDecoder.decodeRenderModel(
+            data = offscreenPayload,
+            visibleViewportHeight = 200f,
+        )
+        assertNotNull(viewportModel)
+        assertTrue(viewportModel.lines.isEmpty())
     }
 
     @Test
