@@ -189,16 +189,18 @@ fun SweetEditor(
     val enableTextLayoutCache = remember(platformType) {
         supportsReusableTextLayoutCache(platformType)
     }
-    val drawCache = remember(scaledTheme, LocalDensity.current, enableTextLayoutCache) {
+    val drawCache = remember(theme, LocalDensity.current, enableTextLayoutCache) {
         SweetEditorDrawCache(
-            theme = scaledTheme,
+            theme = theme,
             enableTextLayoutCache = enableTextLayoutCache,
         )
+    }.also { it.updateTheme(scaledTheme) }
+    val resolvedColors = remember(theme) {
+        resolveEditorColors(theme)
     }
-    val resolvedColors = remember(scaledTheme) {
-        resolveEditorColors(scaledTheme)
-    }
-    val selectionCornerRadius = density * scaledTheme.cornerRadius + .5f
+    // Selection geometry is independent from text zoom; keeping its base radius avoids
+    // rebuilding the entire decoration cache for every pinch delta.
+    val selectionCornerRadius = density * theme.cornerRadius + .5f
     val renderSurfaceCache = remember(
         renderModel?.selectionRects,
         renderModel?.guideSegments,
@@ -867,10 +869,14 @@ private fun DrawScope.drawEditorSurface(
         }
     }
 
-    renderModel.lines.forEach { line ->
-        if (viewportBounds.intersectsLine(line, estimatedLineHeight)) {
-            drawRuns(textMeasurer, line, theme, colors, drawCache, viewportBounds, estimatedLineHeight)
-        }
+    val visibleLines = visibleLineRange(
+        lines = renderModel.lines,
+        viewportHeight = viewportBounds.height,
+        estimatedLineHeight = estimatedLineHeight,
+    )
+    for (lineIndex in visibleLines) {
+        val line = renderModel.lines[lineIndex]
+        drawRuns(textMeasurer, line, theme, colors, drawCache, viewportBounds, estimatedLineHeight)
     }
 
     drawCursor(
@@ -891,12 +897,10 @@ private fun DrawScope.drawEditorSurface(
     val activeLineColor = colors.currentLineAccentColor
     val overlayMode = renderModel.maxGutterIcons == 0
     var currentDrawingLineNumber = -1
-    renderModel.lines.forEach { line ->
+    for (lineIndex in visibleLines) {
+        val line = renderModel.lines[lineIndex]
         if (!line.ownsGutterSemantics) {
-            return@forEach
-        }
-        if (!viewportBounds.intersectsLine(line, estimatedLineHeight)) {
-            return@forEach
+            continue
         }
         val logicalLine = line.logicalLine
         val lineNumber = logicalLine + 1
@@ -2156,12 +2160,45 @@ private fun VisualLine.firstBaseline(): Float =
     runs.firstOrNull()?.y ?: lineNumberPosition.y
 
 /**
+ * Finds the visible visual-line window in a render model whose lines are ordered by Y.
+ * Includes a small one-line overscan to avoid edge popping during scroll.
+ */
+internal fun visibleLineRange(
+    lines: List<VisualLine>,
+    viewportHeight: Float,
+    estimatedLineHeight: Float,
+): IntRange {
+    if (lines.isEmpty() || viewportHeight <= 0f) return IntRange.EMPTY
+    val overscan = estimatedLineHeight.coerceAtLeast(1f)
+    val firstVisibleBaseline = -overscan * 0.5f
+    val lastVisibleBaseline = viewportHeight + overscan
+    fun baseline(index: Int): Float = lines[index].runs.firstOrNull()?.y
+        ?: lines[index].lineNumberPosition.y
+
+    var low = 0
+    var high = lines.size
+    while (low < high) {
+        val middle = (low + high) ushr 1
+        if (baseline(middle) < firstVisibleBaseline) low = middle + 1 else high = middle
+    }
+    val firstIndex = low
+
+    low = firstIndex
+    high = lines.size
+    while (low < high) {
+        val middle = (low + high) ushr 1
+        if (baseline(middle) <= lastVisibleBaseline) low = middle + 1 else high = middle
+    }
+    return if (firstIndex >= low) IntRange.EMPTY else firstIndex until low
+}
+
+/**
  * Caches drawing artifacts that are expensive to rebuild on every frame.
  *
  * @property theme scaled theme snapshot used to create Compose text styles.
  */
 internal class SweetEditorDrawCache(
-    private val theme: SweetEditorThemeScheme,
+    private var theme: SweetEditorThemeScheme,
     private val enableTextLayoutCache: Boolean,
 ) {
     private val runTextStyles = mutableMapOf<RunTextStyleKey, TextStyle>()
@@ -2174,6 +2211,14 @@ internal class SweetEditorDrawCache(
     val dashedGuidePathEffect: PathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
     val doubleGuidePathEffect: PathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 3f))
     val hintDiagnosticPathEffect: PathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 2f))
+
+    fun updateTheme(theme: SweetEditorThemeScheme) {
+        if (this.theme == theme) return
+        this.theme = theme
+        // Keep layout results; their keys include the resolved font metrics.
+        runTextStyles.clear()
+        lineNumberTextStyles.clear()
+    }
 
     /**
      * Returns a cached Compose text style for one editor text style.
@@ -2242,6 +2287,8 @@ internal class SweetEditorDrawCache(
         val key = RunTextLayoutCacheKey(
             text = text,
             style = RunTextStyleKey(style, type),
+            fontSize = resolvedStyle.fontSize,
+            fontFamily = resolvedStyle.fontFamily,
         )
         runTextLayouts[key]?.let { return it }
         return textMeasurer.measure(
@@ -2271,6 +2318,8 @@ internal class SweetEditorDrawCache(
         val key = LineNumberTextLayoutCacheKey(
             text = text,
             style = styleKey,
+            fontSize = style.fontSize,
+            fontFamily = style.fontFamily,
         )
         if (!enableTextLayoutCache) {
             return textMeasurer.measure(
@@ -2397,11 +2446,15 @@ private fun ScrollbarRect.contains(position: Offset): Boolean {
 private data class RunTextLayoutCacheKey(
     val text: String,
     val style: RunTextStyleKey,
+    val fontSize: TextUnit,
+    val fontFamily: FontFamily?,
 )
 
 private data class LineNumberTextLayoutCacheKey(
     val text: String,
     val style: LineNumberTextStyleKey,
+    val fontSize: TextUnit,
+    val fontFamily: FontFamily?,
 )
 
 internal fun computeRunTextLayoutCacheIdentity(
