@@ -1169,6 +1169,22 @@ class SweetEditorController(
     }
 }
 
+
+internal fun GestureType.requiresCursorSelectionRefresh(): Boolean = when (this) {
+    GestureType.Tap,
+    GestureType.DoubleTap,
+    GestureType.LongPress,
+    GestureType.DragSelect,
+    GestureType.ContextMenu,
+    -> true
+
+    GestureType.Undefined,
+    GestureType.Scale,
+    GestureType.Scroll,
+    GestureType.FastScroll,
+    -> false
+}
+
 private fun Char.isCompletionWordPart(): Boolean =
     isLetterOrDigit() || this == '_'
 
