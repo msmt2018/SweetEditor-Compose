@@ -69,7 +69,7 @@ class SweetEditorDrawCacheCommonTest {
 
     @Test
     fun runTextLayoutCacheIdentityDependsOnTextAndStyleKey() {
-        val style = EditorTextStyle(color = 0x112233)
+        val style = EditorTextStyle(color = Color(0xFF112233))
         val same = computeRunTextLayoutCacheIdentity("abc", style, VisualRunType.Text)
         val differentType = computeRunTextLayoutCacheIdentity("abc", style, VisualRunType.InlayHint)
         val differentText = computeRunTextLayoutCacheIdentity("abcd", style, VisualRunType.Text)
