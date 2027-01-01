@@ -1268,7 +1268,7 @@ private fun measureTextStyle(
 fun rememberSweetEditorController(
     state: SweetEditorState = rememberSweetEditorState(),
 ): SweetEditorController {
-    val textMeasurer = rememberTextMeasurer()
+    val textMeasurer = rememberTextMeasurer(cacheSize = 512)
     val density = LocalDensity.current
     val managedTextMeasurer = remember(textMeasurer) {
         ManagedEditorTextMeasurer(
