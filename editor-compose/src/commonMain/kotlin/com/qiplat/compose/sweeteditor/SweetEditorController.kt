@@ -1175,14 +1175,12 @@ internal fun GestureType.requiresCursorSelectionRefresh(): Boolean = when (this)
     GestureType.DoubleTap,
     GestureType.LongPress,
     GestureType.DragSelect,
-    GestureType.ContextMenu,
-    -> true
+    GestureType.ContextMenu -> true
 
     GestureType.Undefined,
     GestureType.Scale,
     GestureType.Scroll,
-    GestureType.FastScroll,
-    -> false
+    GestureType.FastScroll -> false
 }
 
 private fun Char.isCompletionWordPart(): Boolean =
