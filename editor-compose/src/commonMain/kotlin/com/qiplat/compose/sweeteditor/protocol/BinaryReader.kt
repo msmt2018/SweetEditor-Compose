@@ -58,6 +58,11 @@ class BinaryReader(
         return result
     }
 
+    fun skipBytes(byteCount: Int) {
+        requireRemaining(byteCount)
+        position += byteCount
+    }
+
     fun readUtf8(): String {
         val size = readInt()
         if (size <= 0) {
