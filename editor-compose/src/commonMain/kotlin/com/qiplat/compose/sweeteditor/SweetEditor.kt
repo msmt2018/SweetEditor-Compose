@@ -181,7 +181,6 @@ fun SweetEditor(
     val focusRequester = remember { FocusRequester() }
     val interactionSource = remember { MutableInteractionSource() }
     val textMeasurer = rememberTextMeasurer(cacheSize = 512)
-    val density = LocalDensity.current.density
     val renderModel = state.renderModel
     val scrollMetrics = state.scrollMetrics
     val controllerScale = controller.scaleState.value
