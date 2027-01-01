@@ -63,6 +63,7 @@ import com.qiplat.compose.sweeteditor.theme.rememberSweetEditorTheme
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import com.qiplat.compose.sweeteditor.model.decoration.SpanStyle as EditorTextStyle
