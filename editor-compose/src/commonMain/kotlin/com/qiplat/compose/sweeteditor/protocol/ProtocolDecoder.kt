@@ -693,12 +693,11 @@ object ProtocolDecoder {
                 includePointerCursorType = true,
             )?.let { return it }
             reader.seek(start)
-            throw IllegalArgumentException("Invalid current render-model scrollbar tail")
         }
         return tryReadScrollbarTail(
             reader = reader,
-            includeThumbActive = true,
-            includePointerCursorType = false,
+            includeThumbActive = layout == RenderModelLayout.Legacy,
+            includePointerCursorType = layout == RenderModelLayout.Current,
         ) ?: ScrollbarTail().also {
             reader.seek(start)
         }
@@ -726,11 +725,7 @@ object ProtocolDecoder {
                 reader.seek(start)
                 return null
             }
-            val pointerCursorType = if (includePointerCursorType) {
-                if (!reader.canRead(4)) {
-                    reader.seek(start)
-                    return null
-                }
+            val pointerCursorType = if (includePointerCursorType && reader.canRead(4)) {
                 val cursorTypeRaw = reader.readInt()
                 if (cursorTypeRaw !in 0..2) {
                     reader.seek(start)
