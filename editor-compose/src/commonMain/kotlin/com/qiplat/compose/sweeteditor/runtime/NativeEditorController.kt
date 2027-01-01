@@ -1163,7 +1163,12 @@ class NativeEditorController(
             flushPendingDecorationBatch()
             val payload = nativeEditorBridge.buildRenderModel()
             if (!payload.matchesCachedPayload(lastRenderModelPayload)) {
-                state.renderModel = ProtocolDecoder.decodeRenderModel(payload)
+                state.renderModel = ProtocolDecoder.decodeRenderModel(
+                    data = payload,
+                    visibleViewportHeight = viewportHeightSnapshot
+                        .takeIf { it > 0 }
+                        ?.toFloat(),
+                )
                 lastRenderModelPayload = payload
             }
             state.isRenderModelDirty = false
