@@ -50,7 +50,7 @@ class ViewportRenderingPerformanceTest {
             y = { it.toFloat() },
         )
 
-        assertEquals(listOf(420), visible)
+        assertEquals((420..429).toList(), visible)
     }
 
     @Test
