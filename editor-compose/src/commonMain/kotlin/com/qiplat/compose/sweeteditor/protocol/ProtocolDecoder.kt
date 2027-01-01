@@ -238,7 +238,7 @@ object ProtocolDecoder {
         val lineNumberPosition = readPoint(reader)
         val baseline = lineNumberPosition.y
         val isVisible = visibleViewportHeight == null ||
-            (baseline >= -64f && baseline <= visibleViewportHeight + 64f)
+            (baseline >= -256f && baseline <= visibleViewportHeight + 256f)
         if (layout == RenderModelLayout.Current) {
             val kind = reader.readInt().toVisualLineKind()
             val ownsGutterSemantics = reader.readBooleanAsInt()
