@@ -110,6 +110,34 @@ class EditorControllerCommonTest {
     }
 
     @Test
+    fun scaleGestureSynchronizesTextMeasurerWithoutDuplicateNativeScaleReset() {
+        val editorBridge = FakeNativeEditorBridge().apply {
+            gesturePayload = buildScaleGestureResultPayload(1.5f)
+        }
+        val textMeasurer = FakeEditorTextMeasurer()
+        val controller = NativeEditorController(
+            state = SweetEditorState(
+                bridgeFactory = FakeNativeBridgeFactory(editorBridge),
+            ),
+            textMeasurer = textMeasurer,
+        )
+
+        controller.dispatchGestureEvent(
+            type = EditorGestureEventType.DirectScale,
+            points = listOf(GesturePoint(50f, 50f)),
+            directScale = 1.5f,
+        )
+
+        assertEquals(1.5f, controller.getScale())
+        assertEquals(1.5f, textMeasurer.lastScale)
+
+        controller.syncPlatformScale(1.5f)
+
+        assertEquals(1f, editorBridge.lastScale)
+        assertEquals(0, editorBridge.onFontMetricsChangedCallCount)
+    }
+
+    @Test
     fun applySettingsUpdatesNativeBridge() {
         val editorBridge = FakeNativeEditorBridge()
         val controller = NativeEditorController(
@@ -831,6 +859,7 @@ private class FakeNativeEditorBridge : NativeEditorBridge {
     val setBatchLineSpansPayloads = mutableListOf<ByteArray>()
     var renderModelPayload: ByteArray? = null
     var scrollMetricsPayload: ByteArray? = null
+    var gesturePayload: ByteArray? = null
     var setViewportCallCount: Int = 0
     var lastViewportWidth: Int = 0
     var lastViewportHeight: Int = 0
@@ -939,7 +968,7 @@ private class FakeNativeEditorBridge : NativeEditorBridge {
         lastWheelDeltaX = wheelDeltaX
         lastWheelDeltaY = wheelDeltaY
         lastDirectScale = directScale
-        return null
+        return gesturePayload
     }
     override fun tickAnimations(): ByteArray? = null
     override fun handleKeyEvent(keyCode: Int, text: String?, modifiers: Int): ByteArray? = null
@@ -1061,6 +1090,19 @@ private class FakeEditorTextMeasurer : EditorTextMeasurer {
     override fun measureIconWidth(iconId: Int): Float = iconId.toFloat()
 
     override fun getFontMetrics(): FloatArray = floatArrayOf(10f, 8f, 2f, 0f)
+}
+
+private fun buildScaleGestureResultPayload(scale: Float): ByteArray {
+    val writer = BinaryWriter()
+    writer.writeInt(0)
+    writer.writeInt(0)
+    writer.writeInt(0)
+    writer.writeBooleanAsInt(false)
+    repeat(4) { writer.writeInt(0) }
+    writer.writeFloat(0f)
+    writer.writeFloat(0f)
+    writer.writeFloat(scale)
+    return writer.toByteArray()
 }
 
 private fun buildTextEditResultPayload(): ByteArray {
