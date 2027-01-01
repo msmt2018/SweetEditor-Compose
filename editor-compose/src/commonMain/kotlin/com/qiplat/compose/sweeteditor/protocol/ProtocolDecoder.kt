@@ -144,9 +144,12 @@ object ProtocolDecoder {
         )
     }
 
+    fun decodeRenderModel(data: ByteArray?): EditorRenderModel? =
+        decodeRenderModel(data, visibleViewportHeight = null)
+
     fun decodeRenderModel(
         data: ByteArray?,
-        visibleViewportHeight: Float? = null,
+        visibleViewportHeight: Float?,
     ): EditorRenderModel? {
         if (data == null) {
             return null
