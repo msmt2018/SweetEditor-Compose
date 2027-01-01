@@ -62,6 +62,7 @@ import com.qiplat.compose.sweeteditor.model.decoration.SpanFontStyle
 import com.qiplat.compose.sweeteditor.theme.rememberSweetEditorTheme
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
@@ -301,6 +302,7 @@ fun SweetEditor(
                 controller.handleComposeTextInputFallback(event)
             }
             .pointerInput(controller) {
+                coroutineScope {
                 var pendingScaleDelta = 1f
                 var pendingScalePoint = GesturePoint()
                 var pendingScaleModifiers = 0
@@ -373,6 +375,7 @@ fun SweetEditor(
                             }
                         }
                     }
+                }
                 }
             },
     ) {
