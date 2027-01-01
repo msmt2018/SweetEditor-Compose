@@ -177,7 +177,7 @@ fun SweetEditor(
     val mobilePlatformTypes = remember { listOf(PlatformType.Android, PlatformType.IOS) }
     val focusRequester = remember { FocusRequester() }
     val interactionSource = remember { MutableInteractionSource() }
-    val textMeasurer = rememberTextMeasurer(cacheSize = 256)
+    val textMeasurer = rememberTextMeasurer(cacheSize = 512)
     val density = LocalDensity.current.density
     val renderModel = state.renderModel
     val scrollMetrics = state.scrollMetrics
