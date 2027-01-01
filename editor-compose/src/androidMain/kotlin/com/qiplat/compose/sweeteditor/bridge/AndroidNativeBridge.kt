@@ -1,5 +1,6 @@
 package com.qiplat.compose.sweeteditor.bridge
 
+import android.os.Trace
 import com.qiplat.compose.sweeteditor.model.foundation.*
 import com.qiplat.compose.sweeteditor.model.snippet.LinkedEditingModel
 import com.qiplat.compose.sweeteditor.model.visual.CursorRect
@@ -83,7 +84,9 @@ private class AndroidNativeEditorBridge(
     }
 
     override fun setScale(scale: Float) {
-        AndroidNativeBindings.nativeSetScale(handle, scale)
+        traceEditorNative("setScale") {
+            AndroidNativeBindings.nativeSetScale(handle, scale)
+        }
     }
 
     override fun setLineSpacing(add: Float, mult: Float) {
@@ -190,10 +193,14 @@ private class AndroidNativeEditorBridge(
         }
 
     override fun buildRenderModel(): ByteArray? =
-        AndroidNativeBindings.nativeBuildRenderModel(handle)
+        traceEditorNative("buildRenderModel") {
+            AndroidNativeBindings.nativeBuildRenderModel(handle)
+        }
 
     override fun getScrollMetrics(): ByteArray? =
-        AndroidNativeBindings.nativeGetScrollMetrics(handle)
+        traceEditorNative("getScrollMetrics") {
+            AndroidNativeBindings.nativeGetScrollMetrics(handle)
+        }
 
     override fun handleGesture(
         type: Int,
@@ -203,21 +210,27 @@ private class AndroidNativeEditorBridge(
         wheelDeltaY: Float,
         directScale: Float,
     ): ByteArray? =
-        AndroidNativeBindings.nativeHandleGesture(
-            editorHandle = handle,
-            type = type,
-            points = points,
-            modifiers = modifiers,
-            wheelDeltaX = wheelDeltaX,
-            wheelDeltaY = wheelDeltaY,
-            directScale = directScale,
-        )
+        traceEditorNative("handleGesture") {
+            AndroidNativeBindings.nativeHandleGesture(
+                editorHandle = handle,
+                type = type,
+                points = points,
+                modifiers = modifiers,
+                wheelDeltaX = wheelDeltaX,
+                wheelDeltaY = wheelDeltaY,
+                directScale = directScale,
+            )
+        }
 
     override fun tickAnimations(): ByteArray? =
-        AndroidNativeBindings.nativeTickAnimations(handle)
+        traceEditorNative("tickAnimations") {
+            AndroidNativeBindings.nativeTickAnimations(handle)
+        }
 
     override fun handleKeyEvent(keyCode: Int, text: String?, modifiers: Int): ByteArray? =
-        AndroidNativeBindings.nativeHandleKeyEvent(handle, keyCode, text, modifiers)
+        traceEditorNative("handleKeyEvent") {
+            AndroidNativeBindings.nativeHandleKeyEvent(handle, keyCode, text, modifiers)
+        }
 
     override fun compositionStart() {
         AndroidNativeBindings.nativeCompositionStart(handle)
@@ -238,32 +251,42 @@ private class AndroidNativeEditorBridge(
         AndroidNativeBindings.nativeIsComposing(handle)
 
     override fun insertText(text: String): ByteArray? =
-        AndroidNativeBindings.nativeInsertText(handle, text)
+        traceEditorNative("insertText") {
+            AndroidNativeBindings.nativeInsertText(handle, text)
+        }
 
     override fun replaceText(range: TextRange, text: String): ByteArray? =
-        AndroidNativeBindings.nativeReplaceText(
-            handle,
-            range.start.line,
-            range.start.column,
-            range.end.line,
-            range.end.column,
-            text,
-        )
+        traceEditorNative("replaceText") {
+            AndroidNativeBindings.nativeReplaceText(
+                handle,
+                range.start.line,
+                range.start.column,
+                range.end.line,
+                range.end.column,
+                text,
+            )
+        }
 
     override fun deleteText(range: TextRange): ByteArray? =
-        AndroidNativeBindings.nativeDeleteText(
-            handle,
-            range.start.line,
-            range.start.column,
-            range.end.line,
-            range.end.column,
-        )
+        traceEditorNative("deleteText") {
+            AndroidNativeBindings.nativeDeleteText(
+                handle,
+                range.start.line,
+                range.start.column,
+                range.end.line,
+                range.end.column,
+            )
+        }
 
     override fun backspace(): ByteArray? =
-        AndroidNativeBindings.nativeBackspace(handle)
+        traceEditorNative("backspace") {
+            AndroidNativeBindings.nativeBackspace(handle)
+        }
 
     override fun deleteForward(): ByteArray? =
-        AndroidNativeBindings.nativeDeleteForward(handle)
+        traceEditorNative("deleteForward") {
+            AndroidNativeBindings.nativeDeleteForward(handle)
+        }
 
     override fun insertSnippet(template: String): ByteArray? =
         AndroidNativeBindings.nativeInsertSnippet(handle, template)
@@ -310,10 +333,14 @@ private class AndroidNativeEditorBridge(
         AndroidNativeBindings.nativeInsertLineBelow(handle)
 
     override fun undo(): ByteArray? =
-        AndroidNativeBindings.nativeUndo(handle)
+        traceEditorNative("undo") {
+            AndroidNativeBindings.nativeUndo(handle)
+        }
 
     override fun redo(): ByteArray? =
-        AndroidNativeBindings.nativeRedo(handle)
+        traceEditorNative("redo") {
+            AndroidNativeBindings.nativeRedo(handle)
+        }
 
     override fun canUndo(): Boolean =
         AndroidNativeBindings.nativeCanUndo(handle)
@@ -469,3 +496,16 @@ private fun IntArray.toTextRange(): TextRange = TextRange(
         column = getOrElse(3) { 0 },
     ),
 )
+
+
+private inline fun <T> traceEditorNative(
+    sectionName: String,
+    block: () -> T,
+): T {
+    Trace.beginSection("SweetEditor.$sectionName")
+    return try {
+        block()
+    } finally {
+        Trace.endSection()
+    }
+}
