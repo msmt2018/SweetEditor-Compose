@@ -900,7 +900,12 @@ private fun DrawScope.drawEditorSurface(
         drawCompositionDecoration(renderModel, colors.compositionUnderline)
     }
 
-    renderModel.linkedEditingRects.forEach { rect ->
+    visibleVerticalRange(
+        items = renderSurfaceCache.linkedEditingRects,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { it.origin.y },
+    ).forEach { rect ->
         if (viewportBounds.intersects(rect.origin.x, rect.origin.y, rect.width, rect.height)) {
             drawLinkedEditing(
                 rect = rect,
@@ -910,7 +915,12 @@ private fun DrawScope.drawEditorSurface(
         }
     }
 
-    renderModel.bracketHighlightRects.forEach { rect ->
+    visibleVerticalRange(
+        items = renderSurfaceCache.bracketHighlightRects,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { it.origin.y },
+    ).forEach { rect ->
         if (viewportBounds.intersects(rect.origin.x, rect.origin.y, rect.width, rect.height)) {
             drawRoundRect(
                 color = colors.bracketHighlightBackground,
@@ -1574,6 +1584,8 @@ private data class RenderSurfaceCache(
     val shortGuideSegments: List<GuideSegment> = emptyList(),
     val longGuideSegments: List<GuideSegment> = emptyList(),
     val diagnosticDecorations: List<DiagnosticDecoration> = emptyList(),
+    val linkedEditingRects: List<LinkedEditingRect> = emptyList(),
+    val bracketHighlightRects: List<BracketHighlightRect> = emptyList(),
     val gutterIconsByLine: Map<Int, List<GutterIconRenderItem>> = emptyMap(),
     val foldMarkerByLine: Map<Int, FoldMarkerRenderItem> = emptyMap(),
 )
@@ -1610,6 +1622,8 @@ private fun buildRenderSurfaceCache(
         shortGuideSegments = sortedGuides.filter { abs(it.end.y - it.start.y) <= 256f },
         longGuideSegments = sortedGuides.filter { abs(it.end.y - it.start.y) > 256f },
         diagnosticDecorations = renderModel.diagnosticDecorations.sortedBy { it.origin.y },
+        linkedEditingRects = renderModel.linkedEditingRects.sortedBy { it.origin.y },
+        bracketHighlightRects = renderModel.bracketHighlightRects.sortedBy { it.origin.y },
         gutterIconsByLine = buildGutterIconsByLine(renderModel.gutterIcons),
         foldMarkerByLine = buildFoldMarkerByLine(renderModel.foldMarkers),
     )
