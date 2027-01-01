@@ -864,15 +864,19 @@ private fun DrawScope.drawEditorSurface(
         )
     }
 
-    val visibleGuideSegments = visibleVerticalRange(
+    val visibleShortGuides = visibleVerticalRange(
         items = renderSurfaceCache.shortGuideSegments,
-        top = decorationTop,
+        top = decorationTop - 256f,
         bottom = decorationBottom,
         y = { minOf(it.start.y, it.end.y) },
-    ) + renderSurfaceCache.longGuideSegments.filter { guide ->
-        maxOf(guide.start.y, guide.end.y) >= decorationTop &&
-            minOf(guide.start.y, guide.end.y) <= decorationBottom
+    ).filter { guide ->
+        maxOf(guide.start.y, guide.end.y) >= decorationTop
     }
+    val visibleGuideSegments = visibleShortGuides +
+        renderSurfaceCache.longGuideSegments.filter { guide ->
+            maxOf(guide.start.y, guide.end.y) >= decorationTop &&
+                minOf(guide.start.y, guide.end.y) <= decorationBottom
+        }
     val visibleGuideGroups = buildGuideRenderGroups(visibleGuideSegments)
     if (visibleGuideGroups.isNotEmpty()) {
         drawGuideGroups(visibleGuideGroups, colors, drawCache)
