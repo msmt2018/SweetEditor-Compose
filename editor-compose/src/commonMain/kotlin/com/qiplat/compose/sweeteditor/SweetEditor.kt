@@ -63,6 +63,7 @@ import com.qiplat.compose.sweeteditor.theme.rememberSweetEditorTheme
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
@@ -304,6 +305,7 @@ fun SweetEditor(
                 var pendingScalePoint = GesturePoint()
                 var pendingScaleModifiers = 0
                 var hasPendingScale = false
+                val scaleFrameSignal = Channel<Unit>(Channel.CONFLATED)
                 fun flushPendingScale() {
                     if (!hasPendingScale) return
                     controller.dispatchGestureEvent(
@@ -316,7 +318,7 @@ fun SweetEditor(
                     hasPendingScale = false
                 }
                 launch {
-                    while (true) {
+                    for (signal in scaleFrameSignal) {
                         withFrameNanos { }
                         flushPendingScale()
                     }
@@ -353,6 +355,7 @@ fun SweetEditor(
                                 pendingScalePoint = dispatch.points.firstOrNull() ?: pendingScalePoint
                                 pendingScaleModifiers = eventModifiers
                                 hasPendingScale = true
+                                scaleFrameSignal.trySend(Unit)
                             } else {
                                 if (
                                     dispatch.type == EditorGestureEventType.TouchPointerUp ||
