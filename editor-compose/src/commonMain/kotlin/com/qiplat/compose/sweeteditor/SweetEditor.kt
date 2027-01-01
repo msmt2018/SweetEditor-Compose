@@ -201,18 +201,16 @@ fun SweetEditor(
     val resolvedColors = remember(theme) {
         resolveEditorColors(theme)
     }
-    // Selection geometry is independent from text zoom; keeping its base radius avoids
-    // rebuilding the entire decoration cache for every pinch delta.
-    val selectionCornerRadius = density * theme.cornerRadius + .5f
     val renderSurfaceCache = remember(
         renderModel?.selectionRects,
         renderModel?.guideSegments,
         renderModel?.diagnosticDecorations,
+        renderModel?.linkedEditingRects,
+        renderModel?.bracketHighlightRects,
         renderModel?.gutterIcons,
         renderModel?.foldMarkers,
-        selectionCornerRadius,
     ) {
-        buildRenderSurfaceCache(renderModel, selectionCornerRadius)
+        buildRenderSurfaceCache(renderModel)
     }
     val iconPainter = remember(controller, state.editorIconProvider) {
         EditorGutterIconPainter(
@@ -1614,7 +1612,6 @@ private data class DiagnosticRenderGroup(
 
 private fun buildRenderSurfaceCache(
     renderModel: EditorRenderModel?,
-    cornerRadius: Float,
 ): RenderSurfaceCache {
     if (renderModel == null) {
         return RenderSurfaceCache()
