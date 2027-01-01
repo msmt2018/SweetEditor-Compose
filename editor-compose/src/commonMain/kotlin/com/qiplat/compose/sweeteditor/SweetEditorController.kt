@@ -1132,7 +1132,10 @@ class SweetEditorController(
 
     private fun publishGestureEvents(result: GestureResult) {
         when (result.type) {
-            GestureType.Scale -> eventBus.publish(ScaleChangedEvent(result.viewScale))
+            GestureType.Scale -> {
+                eventBus.publish(ScaleChangedEvent(result.viewScale))
+                eventBus.publish(ScrollChangedEvent(state.scrollMetrics))
+            }
             GestureType.Scroll,
             GestureType.FastScroll -> eventBus.publish(ScrollChangedEvent(state.scrollMetrics))
             else -> Unit
