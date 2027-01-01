@@ -1,9 +1,5 @@
 package com.qiplat.compose.sweeteditor
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -220,48 +216,15 @@ fun SweetEditor(
         )
     }
     val cursorTarget = renderModel?.cursor
-    var lastCursorTextPosition by remember { mutableStateOf<TextPosition?>(null) }
-    val shouldAnimateCursorMove by remember(cursorTarget, lastCursorTextPosition) {
-        derivedStateOf {
-            cursorTarget?.textPosition != null &&
-                    lastCursorTextPosition != null &&
-                    cursorTarget.textPosition != lastCursorTextPosition
-        }
-    }
-    val animatedCursorX by animateFloatAsState(
-        targetValue = cursorTarget?.position?.x ?: 0f,
-        animationSpec = if (shouldAnimateCursorMove) {
-            tween(
-                durationMillis = 90,
-                easing = FastOutSlowInEasing,
-            )
-        } else {
-            snap()
-        },
-        label = "sweet_editor_cursor_x",
-    )
-    val animatedCursorY by animateFloatAsState(
-        targetValue = cursorTarget?.position?.y ?: 0f,
-        animationSpec = if (shouldAnimateCursorMove) {
-            tween(
-                durationMillis = 90,
-                easing = FastOutSlowInEasing,
-            )
-        } else {
-            snap()
-        },
-        label = "sweet_editor_cursor_y",
-    )
-    val animatedCursor = remember(cursorTarget, animatedCursorX, animatedCursorY) {
+    // A code-editor caret must track the native render model immediately. Animating every
+    // keyboard move schedules additional frames while the editor is already rebuilding layout.
+    val animatedCursor = remember(cursorTarget) {
         AnimatedCursorRenderState(
-            x = animatedCursorX,
-            y = animatedCursorY,
+            x = cursorTarget?.position?.x ?: 0f,
+            y = cursorTarget?.position?.y ?: 0f,
             height = cursorTarget?.height ?: 0f,
             visible = cursorTarget?.visible == true,
         )
-    }
-    SideEffect {
-        lastCursorTextPosition = cursorTarget?.textPosition
     }
     var isFocused by remember { mutableStateOf(false) }
     var hoverPosition by remember { mutableStateOf<Offset?>(null) }
