@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "perf/**"
     paths:
       - "build-logic/**"
       - "editor-compose/**"
