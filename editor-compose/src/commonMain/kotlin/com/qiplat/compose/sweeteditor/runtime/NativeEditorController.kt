@@ -560,7 +560,7 @@ class NativeEditorController(
     fun insertText(text: String): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.insertText(text))
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
@@ -574,7 +574,7 @@ class NativeEditorController(
     fun replaceText(range: TextRange, text: String): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.replaceText(range, text))
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
@@ -587,7 +587,7 @@ class NativeEditorController(
     fun deleteText(range: TextRange): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.deleteText(range))
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
@@ -599,7 +599,7 @@ class NativeEditorController(
     fun backspace(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.backspace())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
@@ -611,14 +611,14 @@ class NativeEditorController(
     fun deleteForward(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.deleteForward())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun insertSnippet(template: String): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.insertSnippet(template))
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
@@ -656,63 +656,63 @@ class NativeEditorController(
     fun moveLineUp(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.moveLineUp())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun moveLineDown(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.moveLineDown())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun copyLineUp(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.copyLineUp())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun copyLineDown(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.copyLineDown())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun deleteLine(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.deleteLine())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun insertLineAbove(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.insertLineAbove())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun insertLineBelow(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.insertLineBelow())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun undo(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.undo())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
     fun redo(): TextEditResult {
         ensureActive()
         val editResult = decodeEditResult(nativeEditorBridge.redo())
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        requestRefreshAfterEdit(editResult)
         return editResult
     }
 
@@ -852,7 +852,17 @@ class NativeEditorController(
         )
         state.lastKeyEventResult = result
         state.lastEditResult = result.editResult
-        requestRefresh(renderModel = true, scrollMetrics = true, decorations = true)
+        when {
+            result.contentChanged -> requestRefresh(
+                renderModel = true,
+                scrollMetrics = true,
+                decorations = true,
+            )
+            result.cursorChanged || result.selectionChanged -> requestRefresh(
+                renderModel = true,
+                scrollMetrics = true,
+            )
+        }
         return result
     }
 
@@ -1219,6 +1229,15 @@ class NativeEditorController(
         val result = ProtocolDecoder.decodeTextEditResult(data)
         state.lastEditResult = result
         return result
+    }
+
+    private fun requestRefreshAfterEdit(editResult: TextEditResult) {
+        if (!editResult.changed) return
+        requestRefresh(
+            renderModel = true,
+            scrollMetrics = true,
+            decorations = true,
+        )
     }
 
     /**
