@@ -1094,20 +1094,48 @@ class SweetEditorController(
     private fun publishTextEditEvents(editResult: TextEditResult) {
         if (editResult.changed) {
             eventBus.publish(TextChangedEvent(editResult))
+            _totalLineCountState.value = getTotalLineCount()
+            _canUndoState.value = canUndo()
+            _canRedoState.value = canRedo()
         }
         publishCursorAndSelectionEvents()
     }
 
+    /**
+     * Synchronizes only cursor-dependent public state.
+     *
+     * Cursor movement and pointer scrolling are hot paths. Calling refreshComposeStates()
+     * here queried unrelated native properties (undo state, settings, metadata, composition,
+     * document state, and more) on every pointer/key event. Keep this path proportional to
+     * the state that actually changed.
+     */
     private fun publishCursorAndSelectionEvents() {
-        eventBus.publish(CursorChangedEvent(getCursorPosition()))
-        eventBus.publish(SelectionChangedEvent(getSelection()))
-        refreshComposeStates()
+        val cursor = getCursorPosition()
+        val selection = getSelection()
+        eventBus.publish(CursorChangedEvent(cursor))
+        eventBus.publish(SelectionChangedEvent(selection))
+
+        _cursorPositionState.value = cursor
+        _selectionState.value = selection
+        _selectedTextState.value = getSelectedText()
+        if (state.document != null) {
+            _wordRangeAtCursorState.value = getWordRangeAtCursor()
+            _wordAtCursorState.value = getWordAtCursor()
+        } else {
+            _wordRangeAtCursorState.value = TextRange(
+                start = TextPosition(0, 0),
+                end = TextPosition(0, 0),
+            )
+            _wordAtCursorState.value = null
+        }
     }
 
     private fun publishGestureEvents(result: GestureResult) {
         eventBus.publish(ScrollChangedEvent(state.scrollMetrics))
         eventBus.publish(ScaleChangedEvent(result.viewScale))
-        publishCursorAndSelectionEvents()
+        if (result.type.requiresCursorSelectionRefresh()) {
+            publishCursorAndSelectionEvents()
+        }
         when (result.type) {
             GestureType.DoubleTap -> eventBus.publish(DoubleTapEvent(result.tapPoint))
             GestureType.LongPress -> eventBus.publish(LongPressEvent(result.tapPoint))
