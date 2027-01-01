@@ -848,16 +848,44 @@ private fun DrawScope.drawEditorSurface(
         width = renderModel.viewportWidth.takeIf { it > 0f } ?: size.width,
     )
 
-    if (renderSurfaceCache.selectionItems.isNotEmpty()) {
-        drawSelectionItems(renderSurfaceCache.selectionItems, colors.selection)
+    val decorationTop = -estimatedLineHeight
+    val decorationBottom = viewportBounds.height + estimatedLineHeight
+    val visibleSelectionRects = visibleVerticalRange(
+        items = renderSurfaceCache.selectionRects,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { it.origin.y },
+    )
+    if (visibleSelectionRects.isNotEmpty()) {
+        drawSelectionItems(
+            buildSelectionRenderItems(visibleSelectionRects, cornerRadius),
+            colors.selection,
+        )
     }
 
-    if (renderSurfaceCache.guideGroups.isNotEmpty()) {
-        drawGuideGroups(renderSurfaceCache.guideGroups, colors, drawCache)
+    val visibleGuideSegments = visibleVerticalRange(
+        items = renderSurfaceCache.shortGuideSegments,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { minOf(it.start.y, it.end.y) },
+    ) + renderSurfaceCache.longGuideSegments.filter { guide ->
+        maxOf(guide.start.y, guide.end.y) >= decorationTop &&
+            minOf(guide.start.y, guide.end.y) <= decorationBottom
+    }
+    val visibleGuideGroups = buildGuideRenderGroups(visibleGuideSegments)
+    if (visibleGuideGroups.isNotEmpty()) {
+        drawGuideGroups(visibleGuideGroups, colors, drawCache)
     }
 
-    if (renderSurfaceCache.diagnosticGroups.isNotEmpty()) {
-        drawDiagnosticGroups(renderSurfaceCache.diagnosticGroups, colors, drawCache)
+    val visibleDiagnostics = visibleVerticalRange(
+        items = renderSurfaceCache.diagnosticDecorations,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { it.origin.y },
+    )
+    val visibleDiagnosticGroups = buildDiagnosticRenderGroups(visibleDiagnostics)
+    if (visibleDiagnosticGroups.isNotEmpty()) {
+        drawDiagnosticGroups(visibleDiagnosticGroups, colors, drawCache)
     }
 
     if (
@@ -1541,9 +1569,10 @@ private data class AnimatedCursorRenderState(
 )
 
 private data class RenderSurfaceCache(
-    val selectionItems: List<SelectionRenderItem> = emptyList(),
-    val guideGroups: List<GuideRenderGroup> = emptyList(),
-    val diagnosticGroups: List<DiagnosticRenderGroup> = emptyList(),
+    val selectionRects: List<SelectionRect> = emptyList(),
+    val shortGuideSegments: List<GuideSegment> = emptyList(),
+    val longGuideSegments: List<GuideSegment> = emptyList(),
+    val diagnosticDecorations: List<DiagnosticDecoration> = emptyList(),
     val gutterIconsByLine: Map<Int, List<GutterIconRenderItem>> = emptyMap(),
     val foldMarkerByLine: Map<Int, FoldMarkerRenderItem> = emptyMap(),
 )
@@ -1574,13 +1603,33 @@ private fun buildRenderSurfaceCache(
     if (renderModel == null) {
         return RenderSurfaceCache()
     }
+    val sortedGuides = renderModel.guideSegments.sortedBy { minOf(it.start.y, it.end.y) }
     return RenderSurfaceCache(
-        selectionItems = buildSelectionRenderItems(renderModel.selectionRects, cornerRadius),
-        guideGroups = buildGuideRenderGroups(renderModel.guideSegments),
-        diagnosticGroups = buildDiagnosticRenderGroups(renderModel.diagnosticDecorations),
+        selectionRects = renderModel.selectionRects.sortedBy { it.origin.y },
+        shortGuideSegments = sortedGuides.filter { abs(it.end.y - it.start.y) <= 256f },
+        longGuideSegments = sortedGuides.filter { abs(it.end.y - it.start.y) > 256f },
+        diagnosticDecorations = renderModel.diagnosticDecorations.sortedBy { it.origin.y },
         gutterIconsByLine = buildGutterIconsByLine(renderModel.gutterIcons),
         foldMarkerByLine = buildFoldMarkerByLine(renderModel.foldMarkers),
     )
+}
+
+internal fun <T> visibleVerticalRange(
+    items: List<T>,
+    top: Float,
+    bottom: Float,
+    y: (T) -> Float,
+): List<T> {
+    if (items.isEmpty() || bottom < top) return emptyList()
+    var low = 0
+    var high = items.size
+    while (low < high) {
+        val middle = (low + high) ushr 1
+        if (y(items[middle]) < top) low = middle + 1 else high = middle
+    }
+    val first = low
+    while (low < items.size && y(items[low]) <= bottom) low++
+    return if (first == low) emptyList() else items.subList(first, low)
 }
 
 internal fun buildGutterIconsByLine(
