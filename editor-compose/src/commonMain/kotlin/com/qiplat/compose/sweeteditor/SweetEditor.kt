@@ -61,6 +61,7 @@ import com.qiplat.compose.sweeteditor.theme.tokens.SpanColorLightTokens
 import com.qiplat.compose.sweeteditor.model.decoration.SpanFontStyle
 import com.qiplat.compose.sweeteditor.theme.rememberSweetEditorTheme
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -299,6 +300,27 @@ fun SweetEditor(
                 controller.handleComposeTextInputFallback(event)
             }
             .pointerInput(controller) {
+                var pendingScaleDelta = 1f
+                var pendingScalePoint = GesturePoint()
+                var pendingScaleModifiers = 0
+                var hasPendingScale = false
+                fun flushPendingScale() {
+                    if (!hasPendingScale) return
+                    controller.dispatchGestureEvent(
+                        type = EditorGestureEventType.DirectScale,
+                        points = listOf(pendingScalePoint),
+                        modifiers = pendingScaleModifiers,
+                        directScale = pendingScaleDelta,
+                    )
+                    pendingScaleDelta = 1f
+                    hasPendingScale = false
+                }
+                launch {
+                    while (true) {
+                        withFrameNanos { }
+                        flushPendingScale()
+                    }
+                }
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -326,14 +348,28 @@ fun SweetEditor(
                             focusRequester.requestFocus()
                         }
                         plan.dispatches.forEach { dispatch ->
-                            controller.dispatchGestureEvent(
-                                type = dispatch.type,
-                                points = dispatch.points,
-                                modifiers = eventModifiers,
-                                wheelDeltaX = dispatch.wheelDeltaX,
-                                wheelDeltaY = dispatch.wheelDeltaY,
-                                directScale = dispatch.directScale,
-                            )
+                            if (dispatch.type == EditorGestureEventType.DirectScale) {
+                                pendingScaleDelta *= dispatch.directScale
+                                pendingScalePoint = dispatch.points.firstOrNull() ?: pendingScalePoint
+                                pendingScaleModifiers = eventModifiers
+                                hasPendingScale = true
+                            } else {
+                                if (
+                                    dispatch.type == EditorGestureEventType.TouchPointerUp ||
+                                    dispatch.type == EditorGestureEventType.MouseUp ||
+                                    dispatch.type == EditorGestureEventType.TouchUp
+                                ) {
+                                    flushPendingScale()
+                                }
+                                controller.dispatchGestureEvent(
+                                    type = dispatch.type,
+                                    points = dispatch.points,
+                                    modifiers = eventModifiers,
+                                    wheelDeltaX = dispatch.wheelDeltaX,
+                                    wheelDeltaY = dispatch.wheelDeltaY,
+                                    directScale = dispatch.directScale,
+                                )
+                            }
                         }
                     }
                 }
