@@ -321,6 +321,9 @@ fun SweetEditor(
                     for (signal in scaleFrameSignal) {
                         withFrameNanos { }
                         flushPendingScale()
+                        while (scaleFrameSignal.tryReceive().isSuccess) {
+                            Unit
+                        }
                     }
                 }
                 awaitPointerEventScope {
