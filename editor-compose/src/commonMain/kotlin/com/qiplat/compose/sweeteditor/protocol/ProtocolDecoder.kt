@@ -144,12 +144,15 @@ object ProtocolDecoder {
         )
     }
 
-    fun decodeRenderModel(data: ByteArray?): EditorRenderModel? {
+    fun decodeRenderModel(
+        data: ByteArray?,
+        visibleViewportHeight: Float? = null,
+    ): EditorRenderModel? {
         if (data == null) {
             return null
         }
-        return decodeRenderModel(data, RenderModelLayout.Current)
-            ?: decodeRenderModel(data, RenderModelLayout.Legacy)
+        return decodeRenderModel(data, RenderModelLayout.Current, visibleViewportHeight)
+            ?: decodeRenderModel(data, RenderModelLayout.Legacy, visibleViewportHeight)
     }
 
     private fun decodeTextEditResultForReader(reader: BinaryReader): TextEditResult {
@@ -228,31 +231,68 @@ object ProtocolDecoder {
         reader: BinaryReader,
         layout: RenderModelLayout,
         context: RenderDecodeContext,
-    ): VisualLine {
+        visibleViewportHeight: Float?,
+    ): VisualLine? {
         val logicalLine = reader.readInt()
         val wrapIndex = reader.readInt()
         val lineNumberPosition = readPoint(reader)
-        return if (layout == RenderModelLayout.Current) {
-            VisualLine(
-                logicalLine = logicalLine,
-                wrapIndex = wrapIndex,
-                lineNumberPosition = lineNumberPosition,
-                kind = reader.readInt().toVisualLineKind(),
-                ownsGutterSemantics = reader.readBooleanAsInt(),
-                foldState = reader.readInt().toFoldState(),
-                runs = readVisualRuns(reader, layout, context),
-            )
+        val baseline = lineNumberPosition.y
+        val isVisible = visibleViewportHeight == null ||
+            (baseline >= -64f && baseline <= visibleViewportHeight + 64f)
+        if (layout == RenderModelLayout.Current) {
+            val kind = reader.readInt().toVisualLineKind()
+            val ownsGutterSemantics = reader.readBooleanAsInt()
+            val foldState = reader.readInt().toFoldState()
+            val runs = if (isVisible) {
+                readVisualRuns(reader, layout, context)
+            } else {
+                skipVisualRuns(reader, layout)
+                emptyList()
+            }
+            return if (isVisible) {
+                VisualLine(
+                    logicalLine = logicalLine,
+                    wrapIndex = wrapIndex,
+                    lineNumberPosition = lineNumberPosition,
+                    kind = kind,
+                    ownsGutterSemantics = ownsGutterSemantics,
+                    foldState = foldState,
+                    runs = runs,
+                )
+            } else null
+        }
+        val isPhantomLine = reader.readBooleanAsInt()
+        val foldState = reader.readInt().toFoldState()
+        val runs = if (isVisible) {
+            readVisualRuns(reader, layout, context)
         } else {
-            val isPhantomLine = reader.readBooleanAsInt()
+            skipVisualRuns(reader, layout)
+            emptyList()
+        }
+        return if (isVisible) {
             VisualLine(
                 logicalLine = logicalLine,
                 wrapIndex = wrapIndex,
                 lineNumberPosition = lineNumberPosition,
                 kind = if (isPhantomLine) VisualLineKind.Phantom else VisualLineKind.Content,
                 ownsGutterSemantics = wrapIndex == 0 && !isPhantomLine,
-                foldState = reader.readInt().toFoldState(),
-                runs = readVisualRuns(reader, layout, context),
+                foldState = foldState,
+                runs = runs,
             )
+        } else null
+    }
+
+    private fun skipVisualRuns(reader: BinaryReader, layout: RenderModelLayout) {
+        val minBytesPerItem = if (layout == RenderModelLayout.Current) 48 else 44
+        val count = readCount(reader, minBytesPerItem = minBytesPerItem, label = "visual runs")
+        repeat(count) {
+            reader.skipBytes(12)
+            val textLength = reader.readInt()
+            if (textLength > 0) reader.skipBytes(textLength)
+            reader.skipBytes(12)
+            reader.skipBytes(8)
+            reader.skipBytes(12)
+            if (layout == RenderModelLayout.Current) reader.skipBytes(4)
         }
     }
 
@@ -260,12 +300,14 @@ object ProtocolDecoder {
         reader: BinaryReader,
         layout: RenderModelLayout,
         context: RenderDecodeContext,
+        visibleViewportHeight: Float?,
     ): List<VisualLine> {
         val minBytesPerItem = if (layout == RenderModelLayout.Current) 24 else 20
         val count = readCount(reader, minBytesPerItem = minBytesPerItem, label = "visual lines")
-        return buildList(count) {
+        val initialCapacity = if (visibleViewportHeight == null) count else minOf(count, 64)
+        return buildList(initialCapacity) {
             repeat(count) {
-                add(readVisualLine(reader, layout, context))
+                readVisualLine(reader, layout, context, visibleViewportHeight)?.let(::add)
             }
         }
     }
@@ -441,6 +483,7 @@ object ProtocolDecoder {
     private fun decodeRenderModel(
         data: ByteArray,
         layout: RenderModelLayout,
+        visibleViewportHeight: Float?,
     ): EditorRenderModel? = try {
         val reader = BinaryReader(data)
         val context = RenderDecodeContext()
@@ -452,7 +495,7 @@ object ProtocolDecoder {
         val viewportHeight = reader.readFloat()
         val currentLine = readPoint(reader)
         val currentLineRenderMode = reader.readInt().toCurrentLineRenderMode()
-        val lines = readVisualLines(reader, layout, context)
+        val lines = readVisualLines(reader, layout, context, visibleViewportHeight)
         val gutterIcons = readGutterIconRenderItems(reader)
         val foldMarkers = readFoldMarkerRenderItems(reader)
         val cursor = readCursor(reader)
