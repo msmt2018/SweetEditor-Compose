@@ -62,6 +62,27 @@ class EditorControllerCommonTest {
     }
 
     @Test
+    fun noOpTextEditDoesNotScheduleRenderOrDecorationRefresh() {
+        val editorBridge = FakeNativeEditorBridge()
+        val controller = NativeEditorController(
+            state = SweetEditorState(
+                bridgeFactory = FakeNativeBridgeFactory(editorBridge),
+            ),
+            textMeasurer = FakeEditorTextMeasurer(),
+        )
+        val refreshSignalBefore = controller.state.frameRefreshSignal
+        val decorationSignalBefore = controller.state.decorationRefreshSignal
+
+        val result = controller.insertText("ignored")
+
+        assertEquals(false, result.changed)
+        assertEquals(refreshSignalBefore, controller.state.frameRefreshSignal)
+        assertEquals(decorationSignalBefore, controller.state.decorationRefreshSignal)
+        assertEquals(false, controller.state.isRenderModelDirty)
+        assertEquals(false, controller.state.isDecorationDirty)
+    }
+
+    @Test
     fun dispatchGestureEventPassesModifiersAndWheelData() {
         val editorBridge = FakeNativeEditorBridge()
         val controller = NativeEditorController(
