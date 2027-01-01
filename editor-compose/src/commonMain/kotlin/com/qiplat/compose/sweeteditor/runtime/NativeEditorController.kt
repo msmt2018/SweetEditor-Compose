@@ -914,6 +914,7 @@ class NativeEditorController(
             ),
         )
         state.lastGestureResult = result
+        syncScaleSnapshotFromGesture(result)
         requestRefresh(renderModel = true, scrollMetrics = true)
         return result
     }
@@ -929,6 +930,7 @@ class NativeEditorController(
             nativeEditorBridge.tickAnimations(),
         )
         state.lastGestureResult = result
+        syncScaleSnapshotFromGesture(result)
         requestRefresh(renderModel = true, scrollMetrics = true)
         return result
     }
@@ -1229,6 +1231,16 @@ class NativeEditorController(
         val result = ProtocolDecoder.decodeTextEditResult(data)
         state.lastEditResult = result
         return result
+    }
+
+    private fun syncScaleSnapshotFromGesture(result: GestureResult) {
+        val gestureScale = result.viewScale
+        if (gestureScale <= 0f || approximatelyEqual(scaleSnapshot, gestureScale)) return
+        // DirectScale has already updated the native kernel. Synchronize only the
+        // Kotlin text measurer/snapshot so the platform-scale effect does not issue
+        // a second native setScale + font-metrics rebuild for the same pinch frame.
+        scaleSnapshot = gestureScale
+        editorTextMeasurer.setScale(gestureScale)
     }
 
     private fun requestRefreshAfterEdit(editResult: TextEditResult) {
