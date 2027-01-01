@@ -303,24 +303,35 @@ fun SweetEditor(
                 coroutineScope {
                 var pendingScaleDelta = 1f
                 var pendingScalePoint = GesturePoint()
+                var pendingPinchMovePoints: List<GesturePoint>? = null
                 var pendingScaleModifiers = 0
                 var hasPendingScale = false
                 val scaleFrameSignal = Channel<Unit>(Channel.CONFLATED)
-                fun flushPendingScale() {
-                    if (!hasPendingScale) return
-                    controller.dispatchGestureEvent(
-                        type = EditorGestureEventType.DirectScale,
-                        points = listOf(pendingScalePoint),
-                        modifiers = pendingScaleModifiers,
-                        directScale = pendingScaleDelta,
-                    )
-                    pendingScaleDelta = 1f
-                    hasPendingScale = false
+                fun flushPendingPinchGestures() {
+                    val movePoints = pendingPinchMovePoints
+                    if (movePoints != null) {
+                        controller.dispatchGestureEvent(
+                            type = EditorGestureEventType.TouchMove,
+                            points = movePoints,
+                            modifiers = pendingScaleModifiers,
+                        )
+                        pendingPinchMovePoints = null
+                    }
+                    if (hasPendingScale) {
+                        controller.dispatchGestureEvent(
+                            type = EditorGestureEventType.DirectScale,
+                            points = listOf(pendingScalePoint),
+                            modifiers = pendingScaleModifiers,
+                            directScale = pendingScaleDelta,
+                        )
+                        pendingScaleDelta = 1f
+                        hasPendingScale = false
+                    }
                 }
                 launch {
                     for (signal in scaleFrameSignal) {
                         withFrameNanos { }
-                        flushPendingScale()
+                        flushPendingPinchGestures()
                         while (scaleFrameSignal.tryReceive().isSuccess) {
                             Unit
                         }
@@ -359,13 +370,20 @@ fun SweetEditor(
                                 pendingScaleModifiers = eventModifiers
                                 hasPendingScale = true
                                 scaleFrameSignal.trySend(Unit)
+                            } else if (
+                                dispatch.type == EditorGestureEventType.TouchMove &&
+                                dispatch.points.size >= 2
+                            ) {
+                                pendingPinchMovePoints = dispatch.points
+                                pendingScaleModifiers = eventModifiers
+                                scaleFrameSignal.trySend(Unit)
                             } else {
                                 if (
                                     dispatch.type == EditorGestureEventType.TouchPointerUp ||
                                     dispatch.type == EditorGestureEventType.MouseUp ||
                                     dispatch.type == EditorGestureEventType.TouchUp
                                 ) {
-                                    flushPendingScale()
+                                    flushPendingPinchGestures()
                                 }
                                 controller.dispatchGestureEvent(
                                     type = dispatch.type,
