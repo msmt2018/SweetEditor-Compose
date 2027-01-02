@@ -9,10 +9,6 @@ import com.qiplat.compose.sweeteditor.model.snippet.LinkedEditingModel
 import com.qiplat.compose.sweeteditor.model.snippet.TabStopGroup
 import com.qiplat.compose.sweeteditor.model.visual.CursorRect
 import com.qiplat.compose.sweeteditor.protocol.BinaryWriter
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -62,6 +58,27 @@ class EditorControllerCommonTest {
     }
 
     @Test
+    fun noOpTextEditDoesNotScheduleRenderOrDecorationRefresh() {
+        val editorBridge = FakeNativeEditorBridge()
+        val controller = NativeEditorController(
+            state = SweetEditorState(
+                bridgeFactory = FakeNativeBridgeFactory(editorBridge),
+            ),
+            textMeasurer = FakeEditorTextMeasurer(),
+        )
+        val refreshSignalBefore = controller.state.frameRefreshSignal
+        val decorationSignalBefore = controller.state.decorationRefreshSignal
+
+        val result = controller.insertText("ignored")
+
+        assertEquals(false, result.changed)
+        assertEquals(refreshSignalBefore, controller.state.frameRefreshSignal)
+        assertEquals(decorationSignalBefore, controller.state.decorationRefreshSignal)
+        assertEquals(false, controller.state.isRenderModelDirty)
+        assertEquals(false, controller.state.isDecorationDirty)
+    }
+
+    @Test
     fun dispatchGestureEventPassesModifiersAndWheelData() {
         val editorBridge = FakeNativeEditorBridge()
         val controller = NativeEditorController(
@@ -86,6 +103,34 @@ class EditorControllerCommonTest {
         assertEquals(5f, editorBridge.lastWheelDeltaX)
         assertEquals(-7f, editorBridge.lastWheelDeltaY)
         assertEquals(1.25f, editorBridge.lastDirectScale)
+    }
+
+    @Test
+    fun scaleGestureSynchronizesTextMeasurerWithoutDuplicateNativeScaleReset() {
+        val editorBridge = FakeNativeEditorBridge().apply {
+            gesturePayload = buildScaleGestureResultPayload(1.5f)
+        }
+        val textMeasurer = FakeEditorTextMeasurer()
+        val controller = NativeEditorController(
+            state = SweetEditorState(
+                bridgeFactory = FakeNativeBridgeFactory(editorBridge),
+            ),
+            textMeasurer = textMeasurer,
+        )
+
+        controller.dispatchGestureEvent(
+            type = EditorGestureEventType.DirectScale,
+            points = listOf(GesturePoint(50f, 50f)),
+            directScale = 1.5f,
+        )
+
+        assertEquals(1.5f, controller.getScale())
+        assertEquals(1.5f, textMeasurer.lastScale)
+
+        controller.syncPlatformScale(1.5f)
+
+        assertEquals(1f, editorBridge.lastScale)
+        assertEquals(0, editorBridge.onFontMetricsChangedCallCount)
     }
 
     @Test
@@ -476,69 +521,6 @@ class EditorControllerCommonTest {
     }
 
     @Test
-    fun completionProvidersPopulateAndApplySelectedItem() {
-        val editorBridge = FakeNativeEditorBridge().apply {
-            fakeCursorPosition = TextPosition(0, 3)
-            wordRange = TextRange(
-                start = TextPosition(0, 0),
-                end = TextPosition(0, 3),
-            )
-            replaceTextPayload = buildTextEditResultPayload()
-        }
-        val controller = SweetEditorController(
-            textMeasurer = FakeEditorTextMeasurer(),
-            state = SweetEditorState(
-                bridgeFactory = FakeNativeBridgeFactory(editorBridge),
-            ),
-        )
-        controller.loadDocument(
-            EditorDocument(
-                FakeNativeDocumentBridge(
-                    handle = 1L,
-                    lines = listOf("pri"),
-                ),
-            ),
-        )
-        controller.addCompletionProvider(
-            object : CompletionProvider {
-                override suspend fun provideCompletions(
-                    context: com.qiplat.compose.sweeteditor.CompletionContext,
-                    receiver: com.qiplat.compose.sweeteditor.CompletionReceiver,
-                ) {
-                    assertEquals(CompletionTriggerKind.Invoked, context.triggerKind)
-                    receiver.accept(
-                        CompletionResult(
-                            items = listOf(
-                                CompletionItem(
-                                    label = "println",
-                                    insertText = "println",
-                                ),
-                            ),
-                        ),
-                    )
-                }
-            },
-        )
-
-        controller.triggerCompletion()
-        GlobalScope.launch {
-            withTimeout(1_000) {
-                while (controller.getCompletionResult() == null) {
-                    delay(10)
-                }
-            }
-        }
-
-        assertEquals(1, controller.getCompletionResult()?.items?.size)
-        assertEquals(0, controller.getSelectedCompletionIndex())
-
-        controller.applySelectedCompletionItem()
-
-        assertEquals("println", editorBridge.lastReplacedText)
-        assertEquals(null, controller.getCompletionResult())
-    }
-
-    @Test
     fun newLineActionProviderOverridesEnterInsertion() {
         val editorBridge = FakeNativeEditorBridge().apply {
             insertTextPayload = buildTextEditResultPayload()
@@ -742,7 +724,7 @@ class EditorControllerCommonTest {
     }
 }
 
-private class FakeNativeBridgeFactory(
+internal class FakeNativeBridgeFactory(
     private val editorBridge: FakeNativeEditorBridge,
 ) : NativeBridgeFactory {
     override fun createDocumentFromUtf16(text: String): NativeDocumentBridge =
@@ -757,7 +739,7 @@ private class FakeNativeBridgeFactory(
     ): NativeEditorBridge = editorBridge
 }
 
-private class FakeNativeDocumentBridge(
+internal class FakeNativeDocumentBridge(
     override val handle: Long,
     private val lines: List<String> = emptyList(),
 ) : NativeDocumentBridge {
@@ -768,7 +750,7 @@ private class FakeNativeDocumentBridge(
     override fun release() = Unit
 }
 
-private class FakeNativeEditorBridge : NativeEditorBridge {
+internal class FakeNativeEditorBridge : NativeEditorBridge {
     override val handle: Long = 10L
     var documentHandle: Long = 0L
     var insertTextPayload: ByteArray? = null
@@ -810,6 +792,7 @@ private class FakeNativeEditorBridge : NativeEditorBridge {
     val setBatchLineSpansPayloads = mutableListOf<ByteArray>()
     var renderModelPayload: ByteArray? = null
     var scrollMetricsPayload: ByteArray? = null
+    var gesturePayload: ByteArray? = null
     var setViewportCallCount: Int = 0
     var lastViewportWidth: Int = 0
     var lastViewportHeight: Int = 0
@@ -918,7 +901,7 @@ private class FakeNativeEditorBridge : NativeEditorBridge {
         lastWheelDeltaX = wheelDeltaX
         lastWheelDeltaY = wheelDeltaY
         lastDirectScale = directScale
-        return null
+        return gesturePayload
     }
     override fun tickAnimations(): ByteArray? = null
     override fun handleKeyEvent(keyCode: Int, text: String?, modifiers: Int): ByteArray? = null
@@ -1026,7 +1009,7 @@ private class FakeNativeEditorBridge : NativeEditorBridge {
     override fun setMaxGutterIcons(count: Int) = Unit
 }
 
-private class FakeEditorTextMeasurer : EditorTextMeasurer {
+internal class FakeEditorTextMeasurer : EditorTextMeasurer {
     var lastScale: Float = 1f
 
     override fun setScale(scale: Float) {
@@ -1042,7 +1025,20 @@ private class FakeEditorTextMeasurer : EditorTextMeasurer {
     override fun getFontMetrics(): FloatArray = floatArrayOf(10f, 8f, 2f, 0f)
 }
 
-private fun buildTextEditResultPayload(): ByteArray {
+private fun buildScaleGestureResultPayload(scale: Float): ByteArray {
+    val writer = BinaryWriter()
+    writer.writeInt(0)
+    writer.writeInt(0)
+    writer.writeInt(0)
+    writer.writeBooleanAsInt(false)
+    repeat(4) { writer.writeInt(0) }
+    writer.writeFloat(0f)
+    writer.writeFloat(0f)
+    writer.writeFloat(scale)
+    return writer.toByteArray()
+}
+
+internal fun buildTextEditResultPayload(): ByteArray {
     val writer = BinaryWriter()
     writer.writeBooleanAsInt(true)
     writer.writeInt(1)

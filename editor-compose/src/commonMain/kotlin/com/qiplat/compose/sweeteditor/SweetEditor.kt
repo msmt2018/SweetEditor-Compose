@@ -61,7 +61,11 @@ import com.qiplat.compose.sweeteditor.theme.tokens.SpanColorLightTokens
 import com.qiplat.compose.sweeteditor.model.decoration.SpanFontStyle
 import com.qiplat.compose.sweeteditor.theme.rememberSweetEditorTheme
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import com.qiplat.compose.sweeteditor.model.decoration.SpanStyle as EditorTextStyle
@@ -178,7 +182,6 @@ fun SweetEditor(
     val focusRequester = remember { FocusRequester() }
     val interactionSource = remember { MutableInteractionSource() }
     val textMeasurer = rememberTextMeasurer(cacheSize = 512)
-    val density = LocalDensity.current.density
     val renderModel = state.renderModel
     val scrollMetrics = state.scrollMetrics
     val controllerScale = controller.scaleState.value
@@ -189,25 +192,25 @@ fun SweetEditor(
     val enableTextLayoutCache = remember(platformType) {
         supportsReusableTextLayoutCache(platformType)
     }
-    val drawCache = remember(scaledTheme, LocalDensity.current, enableTextLayoutCache) {
+    val drawCache = remember(theme, LocalDensity.current, enableTextLayoutCache) {
         SweetEditorDrawCache(
-            theme = scaledTheme,
+            theme = theme,
             enableTextLayoutCache = enableTextLayoutCache,
         )
+    }.also { it.updateTheme(scaledTheme) }
+    val resolvedColors = remember(theme) {
+        resolveEditorColors(theme)
     }
-    val resolvedColors = remember(scaledTheme) {
-        resolveEditorColors(scaledTheme)
-    }
-    val selectionCornerRadius = density * scaledTheme.cornerRadius + .5f
     val renderSurfaceCache = remember(
         renderModel?.selectionRects,
         renderModel?.guideSegments,
         renderModel?.diagnosticDecorations,
+        renderModel?.linkedEditingRects,
+        renderModel?.bracketHighlightRects,
         renderModel?.gutterIcons,
         renderModel?.foldMarkers,
-        selectionCornerRadius,
     ) {
-        buildRenderSurfaceCache(renderModel, selectionCornerRadius)
+        buildRenderSurfaceCache(renderModel)
     }
     val iconPainter = remember(controller, state.editorIconProvider) {
         EditorGutterIconPainter(
@@ -297,6 +300,43 @@ fun SweetEditor(
                 controller.handleComposeTextInputFallback(event)
             }
             .pointerInput(controller) {
+                coroutineScope {
+                var pendingScaleDelta = 1f
+                var pendingScalePoint = GesturePoint()
+                var pendingPinchMovePoints: List<GesturePoint>? = null
+                var pendingScaleModifiers = 0
+                var hasPendingScale = false
+                val scaleFrameSignal = Channel<Unit>(Channel.CONFLATED)
+                fun flushPendingPinchGestures() {
+                    val movePoints = pendingPinchMovePoints
+                    if (movePoints != null) {
+                        controller.dispatchGestureEvent(
+                            type = EditorGestureEventType.TouchMove,
+                            points = movePoints,
+                            modifiers = pendingScaleModifiers,
+                        )
+                        pendingPinchMovePoints = null
+                    }
+                    if (hasPendingScale) {
+                        controller.dispatchGestureEvent(
+                            type = EditorGestureEventType.DirectScale,
+                            points = listOf(pendingScalePoint),
+                            modifiers = pendingScaleModifiers,
+                            directScale = pendingScaleDelta,
+                        )
+                        pendingScaleDelta = 1f
+                        hasPendingScale = false
+                    }
+                }
+                launch {
+                    for (signal in scaleFrameSignal) {
+                        withFrameNanos { }
+                        flushPendingPinchGestures()
+                        while (scaleFrameSignal.tryReceive().isSuccess) {
+                            Unit
+                        }
+                    }
+                }
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -324,16 +364,39 @@ fun SweetEditor(
                             focusRequester.requestFocus()
                         }
                         plan.dispatches.forEach { dispatch ->
-                            controller.dispatchGestureEvent(
-                                type = dispatch.type,
-                                points = dispatch.points,
-                                modifiers = eventModifiers,
-                                wheelDeltaX = dispatch.wheelDeltaX,
-                                wheelDeltaY = dispatch.wheelDeltaY,
-                                directScale = dispatch.directScale,
-                            )
+                            if (dispatch.type == EditorGestureEventType.DirectScale) {
+                                pendingScaleDelta *= dispatch.directScale
+                                pendingScalePoint = dispatch.points.firstOrNull() ?: pendingScalePoint
+                                pendingScaleModifiers = eventModifiers
+                                hasPendingScale = true
+                                scaleFrameSignal.trySend(Unit)
+                            } else if (
+                                dispatch.type == EditorGestureEventType.TouchMove &&
+                                dispatch.points.size >= 2
+                            ) {
+                                pendingPinchMovePoints = dispatch.points
+                                pendingScaleModifiers = eventModifiers
+                                scaleFrameSignal.trySend(Unit)
+                            } else {
+                                if (
+                                    dispatch.type == EditorGestureEventType.TouchPointerUp ||
+                                    dispatch.type == EditorGestureEventType.MouseUp ||
+                                    dispatch.type == EditorGestureEventType.TouchUp
+                                ) {
+                                    flushPendingPinchGestures()
+                                }
+                                controller.dispatchGestureEvent(
+                                    type = dispatch.type,
+                                    points = dispatch.points,
+                                    modifiers = eventModifiers,
+                                    wheelDeltaX = dispatch.wheelDeltaX,
+                                    wheelDeltaY = dispatch.wheelDeltaY,
+                                    directScale = dispatch.directScale,
+                                )
+                            }
                         }
                     }
+                }
                 }
             },
     ) {
@@ -810,16 +873,48 @@ private fun DrawScope.drawEditorSurface(
         width = renderModel.viewportWidth.takeIf { it > 0f } ?: size.width,
     )
 
-    if (renderSurfaceCache.selectionItems.isNotEmpty()) {
-        drawSelectionItems(renderSurfaceCache.selectionItems, colors.selection)
+    val decorationTop = -estimatedLineHeight
+    val decorationBottom = viewportBounds.height + estimatedLineHeight
+    val visibleSelectionRects = visibleVerticalRange(
+        items = renderSurfaceCache.selectionRects,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { it.origin.y },
+    )
+    if (visibleSelectionRects.isNotEmpty()) {
+        drawSelectionItems(
+            buildSelectionRenderItems(visibleSelectionRects, cornerRadius),
+            colors.selection,
+        )
     }
 
-    if (renderSurfaceCache.guideGroups.isNotEmpty()) {
-        drawGuideGroups(renderSurfaceCache.guideGroups, colors, drawCache)
+    val visibleShortGuides = visibleVerticalRange(
+        items = renderSurfaceCache.shortGuideSegments,
+        top = decorationTop - 256f,
+        bottom = decorationBottom,
+        y = { minOf(it.start.y, it.end.y) },
+    ).filter { guide ->
+        maxOf(guide.start.y, guide.end.y) >= decorationTop
+    }
+    val visibleGuideSegments = visibleShortGuides +
+        renderSurfaceCache.longGuideSegments.filter { guide ->
+            maxOf(guide.start.y, guide.end.y) >= decorationTop &&
+                minOf(guide.start.y, guide.end.y) <= decorationBottom
+        }
+    val visibleGuideGroups = buildGuideRenderGroups(visibleGuideSegments)
+    if (visibleGuideGroups.isNotEmpty()) {
+        drawGuideGroups(visibleGuideGroups, colors, drawCache)
     }
 
-    if (renderSurfaceCache.diagnosticGroups.isNotEmpty()) {
-        drawDiagnosticGroups(renderSurfaceCache.diagnosticGroups, colors, drawCache)
+    val visibleDiagnostics = visibleVerticalRange(
+        items = renderSurfaceCache.diagnosticDecorations,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { it.origin.y },
+    )
+    val visibleDiagnosticGroups = buildDiagnosticRenderGroups(visibleDiagnostics)
+    if (visibleDiagnosticGroups.isNotEmpty()) {
+        drawDiagnosticGroups(visibleDiagnosticGroups, colors, drawCache)
     }
 
     if (
@@ -833,7 +928,12 @@ private fun DrawScope.drawEditorSurface(
         drawCompositionDecoration(renderModel, colors.compositionUnderline)
     }
 
-    renderModel.linkedEditingRects.forEach { rect ->
+    visibleVerticalRange(
+        items = renderSurfaceCache.linkedEditingRects,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { it.origin.y },
+    ).forEach { rect ->
         if (viewportBounds.intersects(rect.origin.x, rect.origin.y, rect.width, rect.height)) {
             drawLinkedEditing(
                 rect = rect,
@@ -843,7 +943,12 @@ private fun DrawScope.drawEditorSurface(
         }
     }
 
-    renderModel.bracketHighlightRects.forEach { rect ->
+    visibleVerticalRange(
+        items = renderSurfaceCache.bracketHighlightRects,
+        top = decorationTop,
+        bottom = decorationBottom,
+        y = { it.origin.y },
+    ).forEach { rect ->
         if (viewportBounds.intersects(rect.origin.x, rect.origin.y, rect.width, rect.height)) {
             drawRoundRect(
                 color = colors.bracketHighlightBackground,
@@ -867,10 +972,14 @@ private fun DrawScope.drawEditorSurface(
         }
     }
 
-    renderModel.lines.forEach { line ->
-        if (viewportBounds.intersectsLine(line, estimatedLineHeight)) {
-            drawRuns(textMeasurer, line, theme, colors, drawCache, viewportBounds, estimatedLineHeight)
-        }
+    val visibleLines = visibleLineRange(
+        lines = renderModel.lines,
+        viewportHeight = viewportBounds.height,
+        estimatedLineHeight = estimatedLineHeight,
+    )
+    for (lineIndex in visibleLines) {
+        val line = renderModel.lines[lineIndex]
+        drawRuns(textMeasurer, line, theme, colors, drawCache, viewportBounds, estimatedLineHeight)
     }
 
     drawCursor(
@@ -891,12 +1000,10 @@ private fun DrawScope.drawEditorSurface(
     val activeLineColor = colors.currentLineAccentColor
     val overlayMode = renderModel.maxGutterIcons == 0
     var currentDrawingLineNumber = -1
-    renderModel.lines.forEach { line ->
+    for (lineIndex in visibleLines) {
+        val line = renderModel.lines[lineIndex]
         if (!line.ownsGutterSemantics) {
-            return@forEach
-        }
-        if (!viewportBounds.intersectsLine(line, estimatedLineHeight)) {
-            return@forEach
+            continue
         }
         val logicalLine = line.logicalLine
         val lineNumber = logicalLine + 1
@@ -1501,9 +1608,12 @@ private data class AnimatedCursorRenderState(
 )
 
 private data class RenderSurfaceCache(
-    val selectionItems: List<SelectionRenderItem> = emptyList(),
-    val guideGroups: List<GuideRenderGroup> = emptyList(),
-    val diagnosticGroups: List<DiagnosticRenderGroup> = emptyList(),
+    val selectionRects: List<SelectionRect> = emptyList(),
+    val shortGuideSegments: List<GuideSegment> = emptyList(),
+    val longGuideSegments: List<GuideSegment> = emptyList(),
+    val diagnosticDecorations: List<DiagnosticDecoration> = emptyList(),
+    val linkedEditingRects: List<LinkedEditingRect> = emptyList(),
+    val bracketHighlightRects: List<BracketHighlightRect> = emptyList(),
     val gutterIconsByLine: Map<Int, List<GutterIconRenderItem>> = emptyMap(),
     val foldMarkerByLine: Map<Int, FoldMarkerRenderItem> = emptyMap(),
 )
@@ -1529,18 +1639,39 @@ private data class DiagnosticRenderGroup(
 
 private fun buildRenderSurfaceCache(
     renderModel: EditorRenderModel?,
-    cornerRadius: Float,
 ): RenderSurfaceCache {
     if (renderModel == null) {
         return RenderSurfaceCache()
     }
+    val sortedGuides = renderModel.guideSegments.sortedBy { minOf(it.start.y, it.end.y) }
     return RenderSurfaceCache(
-        selectionItems = buildSelectionRenderItems(renderModel.selectionRects, cornerRadius),
-        guideGroups = buildGuideRenderGroups(renderModel.guideSegments),
-        diagnosticGroups = buildDiagnosticRenderGroups(renderModel.diagnosticDecorations),
+        selectionRects = renderModel.selectionRects.sortedBy { it.origin.y },
+        shortGuideSegments = sortedGuides.filter { abs(it.end.y - it.start.y) <= 256f },
+        longGuideSegments = sortedGuides.filter { abs(it.end.y - it.start.y) > 256f },
+        diagnosticDecorations = renderModel.diagnosticDecorations.sortedBy { it.origin.y },
+        linkedEditingRects = renderModel.linkedEditingRects.sortedBy { it.origin.y },
+        bracketHighlightRects = renderModel.bracketHighlightRects.sortedBy { it.origin.y },
         gutterIconsByLine = buildGutterIconsByLine(renderModel.gutterIcons),
         foldMarkerByLine = buildFoldMarkerByLine(renderModel.foldMarkers),
     )
+}
+
+internal fun <T> visibleVerticalRange(
+    items: List<T>,
+    top: Float,
+    bottom: Float,
+    y: (T) -> Float,
+): List<T> {
+    if (items.isEmpty() || bottom < top) return emptyList()
+    var low = 0
+    var high = items.size
+    while (low < high) {
+        val middle = (low + high) ushr 1
+        if (y(items[middle]) < top) low = middle + 1 else high = middle
+    }
+    val first = low
+    while (low < items.size && y(items[low]) <= bottom) low++
+    return if (first == low) emptyList() else items.subList(first, low)
 }
 
 internal fun buildGutterIconsByLine(
@@ -2156,12 +2287,45 @@ private fun VisualLine.firstBaseline(): Float =
     runs.firstOrNull()?.y ?: lineNumberPosition.y
 
 /**
+ * Finds the visible visual-line window in a render model whose lines are ordered by Y.
+ * Includes a small one-line overscan to avoid edge popping during scroll.
+ */
+internal fun visibleLineRange(
+    lines: List<VisualLine>,
+    viewportHeight: Float,
+    estimatedLineHeight: Float,
+): IntRange {
+    if (lines.isEmpty() || viewportHeight <= 0f) return IntRange.EMPTY
+    val overscan = estimatedLineHeight.coerceAtLeast(1f)
+    val firstVisibleBaseline = -overscan * 0.5f
+    val lastVisibleBaseline = viewportHeight + overscan
+    fun baseline(index: Int): Float = lines[index].runs.firstOrNull()?.y
+        ?: lines[index].lineNumberPosition.y
+
+    var low = 0
+    var high = lines.size
+    while (low < high) {
+        val middle = (low + high) ushr 1
+        if (baseline(middle) < firstVisibleBaseline) low = middle + 1 else high = middle
+    }
+    val firstIndex = low
+
+    low = firstIndex
+    high = lines.size
+    while (low < high) {
+        val middle = (low + high) ushr 1
+        if (baseline(middle) <= lastVisibleBaseline) low = middle + 1 else high = middle
+    }
+    return if (firstIndex >= low) IntRange.EMPTY else firstIndex until low
+}
+
+/**
  * Caches drawing artifacts that are expensive to rebuild on every frame.
  *
  * @property theme scaled theme snapshot used to create Compose text styles.
  */
 internal class SweetEditorDrawCache(
-    private val theme: SweetEditorThemeScheme,
+    private var theme: SweetEditorThemeScheme,
     private val enableTextLayoutCache: Boolean,
 ) {
     private val runTextStyles = mutableMapOf<RunTextStyleKey, TextStyle>()
@@ -2174,6 +2338,14 @@ internal class SweetEditorDrawCache(
     val dashedGuidePathEffect: PathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
     val doubleGuidePathEffect: PathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 3f))
     val hintDiagnosticPathEffect: PathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 2f))
+
+    fun updateTheme(theme: SweetEditorThemeScheme) {
+        if (this.theme == theme) return
+        this.theme = theme
+        // Keep layout results; their keys include the resolved font metrics.
+        runTextStyles.clear()
+        lineNumberTextStyles.clear()
+    }
 
     /**
      * Returns a cached Compose text style for one editor text style.
@@ -2242,6 +2414,8 @@ internal class SweetEditorDrawCache(
         val key = RunTextLayoutCacheKey(
             text = text,
             style = RunTextStyleKey(style, type),
+            fontSize = resolvedStyle.fontSize,
+            fontFamily = resolvedStyle.fontFamily,
         )
         runTextLayouts[key]?.let { return it }
         return textMeasurer.measure(
@@ -2271,6 +2445,8 @@ internal class SweetEditorDrawCache(
         val key = LineNumberTextLayoutCacheKey(
             text = text,
             style = styleKey,
+            fontSize = style.fontSize,
+            fontFamily = style.fontFamily,
         )
         if (!enableTextLayoutCache) {
             return textMeasurer.measure(
@@ -2397,11 +2573,15 @@ private fun ScrollbarRect.contains(position: Offset): Boolean {
 private data class RunTextLayoutCacheKey(
     val text: String,
     val style: RunTextStyleKey,
+    val fontSize: TextUnit,
+    val fontFamily: FontFamily?,
 )
 
 private data class LineNumberTextLayoutCacheKey(
     val text: String,
     val style: LineNumberTextStyleKey,
+    val fontSize: TextUnit,
+    val fontFamily: FontFamily?,
 )
 
 internal fun computeRunTextLayoutCacheIdentity(

@@ -10,12 +10,15 @@ import kotlin.test.assertTrue
 
 class PointerDispatchCommonTest {
     @Test
-    fun normalizeMouseWheelScrollDeltaScalesDesktopWheelToSwingRange() {
+    fun normalizeMouseWheelScrollDeltaUsesPlatformPolicy() {
         val normalized = normalizeMouseWheelScrollDelta(
             Offset(0f, -1f),
         )
 
-        assertEquals(Offset(0f, -40f), normalized)
+        assertEquals(
+            normalizePlatformMouseWheelScrollDelta(Offset(0f, -1f)),
+            normalized,
+        )
     }
 
     @Test

@@ -106,7 +106,11 @@ class ProtocolCommonTest {
         writer.writeBooleanAsInt(false)
         writer.writeBooleanAsInt(false)
 
-        writer.writeInt(0)
+        writer.writeInt(1)
+        writer.writeFloat(10f)
+        writer.writeFloat(500f)
+        writer.writeFloat(20f)
+        writer.writeFloat(10f)
 
         repeat(2) {
             writer.writeFloat(0f)
@@ -153,12 +157,27 @@ class ProtocolCommonTest {
         assertEquals(VisualLineKind.CodeLens, model.lines.single().kind)
         assertFalse(model.lines.single().ownsGutterSemantics)
         assertTrue(model.lines.single().runs.single().active)
+        assertEquals(1, model.selectionRects.size)
         assertTrue(model.verticalScrollbar.visible)
         assertFalse(model.verticalScrollbar.thumbActive)
         assertFalse(model.horizontalScrollbar.visible)
         assertTrue(model.gutterSticky)
         assertFalse(model.gutterVisible)
         assertEquals(PointerCursorType.Hand, model.pointerCursorType)
+
+        val offscreenPayload = writer.toByteArray().copyOf()
+        val offscreenBaselineBits = 500f.toBits()
+        offscreenPayload[52] = offscreenBaselineBits.toByte()
+        offscreenPayload[53] = (offscreenBaselineBits ushr 8).toByte()
+        offscreenPayload[54] = (offscreenBaselineBits ushr 16).toByte()
+        offscreenPayload[55] = (offscreenBaselineBits ushr 24).toByte()
+        val viewportModel = ProtocolDecoder.decodeRenderModel(
+            data = offscreenPayload,
+            visibleViewportHeight = 200f,
+        )
+        assertNotNull(viewportModel)
+        assertTrue(viewportModel.lines.isEmpty())
+        assertTrue(viewportModel.selectionRects.isEmpty())
     }
 
     @Test

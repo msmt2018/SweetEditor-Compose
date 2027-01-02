@@ -7,9 +7,9 @@ import kotlin.test.assertTrue
 class ThemeAndLanguageCommonTest {
     @Test
     fun resolveThemeStyleAliases() {
-        assertEquals(SweetEditorThemeStyleIds.Function, SweetEditorThemeStyleIds.resolve("method"))
-        assertEquals(SweetEditorThemeStyleIds.Property, SweetEditorThemeStyleIds.resolve("property"))
-        assertEquals(SweetEditorThemeStyleIds.Namespace, SweetEditorThemeStyleIds.resolve("module"))
+        assertEquals(SweetEditorSpanStyleKeys.Function, SweetEditorSpanStyleKeys.resolve("method"))
+        assertEquals(SweetEditorSpanStyleKeys.Property, SweetEditorSpanStyleKeys.resolve("property"))
+        assertEquals(SweetEditorSpanStyleKeys.Namespace, SweetEditorSpanStyleKeys.resolve("module"))
     }
 
     @Test
@@ -59,9 +59,9 @@ class ThemeAndLanguageCommonTest {
         assertEquals(2, configuration.bracketPairs.size)
         assertEquals(1, configuration.autoClosingPairs.size)
         assertEquals(1, configuration.surroundingPairs.size)
-        assertEquals(SweetEditorThemeStyleIds.Keyword, configuration.highlightStyleIds["keyword"])
-        assertEquals(SweetEditorThemeStyleIds.Function, configuration.highlightStyleIds["method"])
-        assertEquals(SweetEditorThemeStyleIds.Property, configuration.highlightStyleIds["property"])
+        assertEquals(SweetEditorSpanStyleKeys.Keyword.id, configuration.highlightStyleIds["keyword"])
+        assertEquals(SweetEditorSpanStyleKeys.Function.id, configuration.highlightStyleIds["method"])
+        assertEquals(SweetEditorSpanStyleKeys.Property.id, configuration.highlightStyleIds["property"])
         assertEquals("[a-zA-Z_]\\w*", configuration.variables["identifier"])
         assertEquals(1, configuration.fragments["callRule"]?.size)
         assertEquals(4, configuration.states["default"]?.size)

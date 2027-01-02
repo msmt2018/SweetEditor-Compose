@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "perf/**"
     paths:
       - "build-logic/**"
       - "editor-compose/**"
@@ -49,6 +50,43 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Run editor Android performance regression tests
+        run: >
+          ./gradlew --no-daemon --stacktrace :editor-compose:testDebugUnitTest
+          --tests "com.qiplat.compose.sweeteditor.ViewportRenderingPerformanceTest"
+          --tests "com.qiplat.compose.sweeteditor.PointerDispatchCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.SweetEditorDrawCacheCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.LanguageConfigDecorationProviderCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.theme.ThemeAndLanguageCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.binaryWriterAndReaderRoundTrip"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.editorOptionsEncodingMatchesNativeLayoutSize"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeTextEditResultReadsChanges"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeRenderModelSupportsScrollbarTail"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeRenderModelNormalizesSwappedScrollbarOrientation"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeRenderModelInternsEquivalentRunTextStyles"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeGestureResultReadsPointerCursorType"
+          --tests "com.qiplat.compose.sweeteditor.runtime.EditorControllerCommonTest.noOpTextEditDoesNotScheduleRenderOrDecorationRefresh"
+          --tests "com.qiplat.compose.sweeteditor.runtime.EditorControllerCommonTest.scaleGestureSynchronizesTextMeasurerWithoutDuplicateNativeScaleReset"
+
+      - name: Run editor JVM regression tests
+        run: >
+          ./gradlew --no-daemon --stacktrace :editor-compose:jvmTest
+          --tests "com.qiplat.compose.sweeteditor.ViewportRenderingPerformanceTest"
+          --tests "com.qiplat.compose.sweeteditor.PointerDispatchCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.SweetEditorDrawCacheCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.LanguageConfigDecorationProviderCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.theme.ThemeAndLanguageCommonTest"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.binaryWriterAndReaderRoundTrip"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.editorOptionsEncodingMatchesNativeLayoutSize"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeTextEditResultReadsChanges"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeRenderModelSupportsScrollbarTail"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeRenderModelNormalizesSwappedScrollbarOrientation"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeRenderModelInternsEquivalentRunTextStyles"
+          --tests "com.qiplat.compose.sweeteditor.protocol.ProtocolCommonTest.decodeGestureResultReadsPointerCursorType"
+          --tests "com.qiplat.compose.sweeteditor.runtime.EditorControllerCommonTest.noOpTextEditDoesNotScheduleRenderOrDecorationRefresh"
+          --tests "com.qiplat.compose.sweeteditor.runtime.EditorControllerCommonTest.scaleGestureSynchronizesTextMeasurerWithoutDuplicateNativeScaleReset"
+          --tests "com.qiplat.compose.sweeteditor.runtime.CompletionProviderJvmTest"
 
       - name: Build debug APK
         run: ./gradlew --no-daemon --stacktrace :example:assembleDebug

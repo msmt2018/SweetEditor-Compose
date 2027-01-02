@@ -1131,8 +1131,15 @@ class SweetEditorController(
     }
 
     private fun publishGestureEvents(result: GestureResult) {
-        eventBus.publish(ScrollChangedEvent(state.scrollMetrics))
-        eventBus.publish(ScaleChangedEvent(result.viewScale))
+        when (result.type) {
+            GestureType.Scale -> {
+                eventBus.publish(ScaleChangedEvent(result.viewScale))
+                eventBus.publish(ScrollChangedEvent(state.scrollMetrics))
+            }
+            GestureType.Scroll,
+            GestureType.FastScroll -> eventBus.publish(ScrollChangedEvent(state.scrollMetrics))
+            else -> Unit
+        }
         if (result.type.requiresCursorSelectionRefresh()) {
             publishCursorAndSelectionEvents()
         }
