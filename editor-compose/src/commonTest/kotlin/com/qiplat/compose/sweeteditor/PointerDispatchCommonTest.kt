@@ -16,7 +16,7 @@ class PointerDispatchCommonTest {
         )
 
         assertEquals(
-            if (getPlatformType() == PlatformType.Desktop) Offset(0f, 40f) else Offset(0f, -1f),
+            normalizePlatformMouseWheelScrollDelta(Offset(0f, -1f)),
             normalized,
         )
     }
